@@ -1,15 +1,24 @@
 const mainHeader = document.getElementById('main-header');
-const tabFeedBtn = document.getElementById('tab-feed-btn');
-const tabProfileBtn = document.getElementById('tab-profile-btn');
-const openUploadBtn = document.getElementById('open-upload-btn');
-const feedView = document.getElementById('feed-view');
-const profileView = document.getElementById('profile-view');
 const userSubtitle = document.getElementById('user-subtitle');
+const refreshBtn = document.getElementById('refresh-btn');
+
+const feedView = document.getElementById('feed-view');
+const reelsView = document.getElementById('reels-view');
+const profileView = document.getElementById('profile-view');
+
+const navFeed = document.getElementById('nav-feed');
+const navReels = document.getElementById('nav-reels');
+const navUpload = document.getElementById('nav-upload');
+const navProfile = document.getElementById('nav-profile');
+const reelsBadge = document.getElementById('reels-badge');
 
 const feedGrid = document.getElementById('feed-grid');
 const feedStatus = document.getElementById('feed-status');
-const refreshFeedBtn = document.getElementById('refresh-feed-btn');
-const filterTabs = document.querySelectorAll('.filter-tab');
+const feedSentinel = document.getElementById('feed-sentinel');
+const filterChips = document.querySelectorAll('.filter-chip');
+
+const reelsStatus = document.getElementById('reels-status');
+const reelsTrack = document.getElementById('reels-track');
 
 const tgIdInput = document.getElementById('tg-id-input');
 const switchIdBtn = document.getElementById('switch-id-btn');
@@ -49,29 +58,39 @@ const uploadError = document.getElementById('upload-error');
 const uploadSubmitBtn = document.getElementById('upload-submit-btn');
 const uploadCancelBtn = document.getElementById('upload-cancel-btn');
 
+const STORAGE_ID_KEY = 'cloud_media_target_id';
+const STORAGE_PIN_PREFIX = 'cloud_media_pin_session_';
+const PIN_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const MEDIA_HOSTING_UPLOAD_URL = 'https://media-hosting.dhyeyp254.workers.dev/api/upload';
 const MEDIA_HOSTING_API_KEY = 'ct_dev_588398c191e82aa6e26f21175b365d48';
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
-const preloadedUrls = new Set();
-let lastScrollY = window.scrollY;
-
-const STORAGE_ID_KEY = 'cloud_media_target_id';
-const STORAGE_PIN_PREFIX = 'cloud_media_pin_session_';
-const PIN_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+const PAGE_SIZE = 15;
 
 const urlParams = new URLSearchParams(window.location.search);
 const paramUid = Number(urlParams.get('uid') || urlParams.get('userId'));
 const paramMediaId = urlParams.get('media');
 
 let feedItems = [];
-let profileItems = [];
+let feedOffset = 0;
+let feedHasMore = true;
+let isLoadingFeed = false;
 let activeFeedFilter = 'all';
+let activeTab = 'feed';
+let profileItems = [];
 let activeTargetUserId =
   (Number.isSafeInteger(paramUid) && paramUid > 0 ? paramUid : null) ||
   Number(localStorage.getItem(STORAGE_ID_KEY)) ||
   null;
 let enteredPinsByUser = new Map();
 let activeModalItem = null;
+const preloadedUrls = new Set();
+let lastScrollY = window.scrollY;
+
+function refreshIcons() {
+  if (window.lucide) {
+    window.lucide.createIcons();
+  }
+}
 
 function formatCount(n) {
   const num = Number(n || 0);
@@ -92,6 +111,47 @@ function shareUrlFor(item) {
   const base = `${window.location.origin}/?uid=${encodeURIComponent(item.telegramUserId)}`;
   return item.id ? `${base}&media=${encodeURIComponent(item.id)}` : base;
 }
+
+function preloadMediaBatch(items, startIndex = 0, count = 4) {
+  for (let i = startIndex; i < Math.min(items.length, startIndex + count); i++) {
+    const item = items[i];
+    if (!item?.url || preloadedUrls.has(item.url)) continue;
+    preloadedUrls.add(item.url);
+    const mime = (item.mimeType || '').toLowerCase();
+    if (mime.startsWith('image/')) {
+      const img = new Image();
+      img.src = item.url;
+    } else if (mime.startsWith('video/')) {
+      fetch(item.url, { mode: 'no-cors' }).catch(() => {});
+    }
+  }
+}
+
+function isAnyModalOpen() {
+  return (
+    !pinModal.classList.contains('hidden') ||
+    !mediaModal.classList.contains('hidden') ||
+    !uploadModal.classList.contains('hidden')
+  );
+}
+
+window.addEventListener(
+  'scroll',
+  () => {
+    if (isAnyModalOpen() || activeTab === 'reels') {
+      mainHeader.classList.remove('header-hidden');
+      return;
+    }
+    const y = window.scrollY;
+    if (y > lastScrollY && y > 64) {
+      mainHeader.classList.add('header-hidden');
+    } else if (y < lastScrollY) {
+      mainHeader.classList.remove('header-hidden');
+    }
+    lastScrollY = Math.max(0, y);
+  },
+  { passive: true },
+);
 
 function getSavedPin(userId) {
   if (!userId) return null;
@@ -147,26 +207,25 @@ async function postJson(path, payload) {
   return data;
 }
 
-function renderMediaElement(item) {
+function renderMediaElement(item, autoplay = false) {
   const mime = (item.mimeType || '').toLowerCase();
   const safeUrl = escapeHtml(item.url);
   if (mime.startsWith('image/')) {
     return `<img src="${safeUrl}" alt="${escapeHtml(item.filename)}" loading="lazy" />`;
   }
   if (mime.startsWith('video/')) {
-    return `<video src="${safeUrl}" controls playsinline preload="metadata"></video>`;
+    return `<video src="${safeUrl}" controls playsinline ${autoplay ? 'loop muted' : ''} preload="metadata"></video>`;
   }
-  return '<span class="preview-icon">📄</span>';
+  return '<div class="empty">File preview unavailable</div>';
 }
 
-async function handleInteract(item, type, btnEl) {
+async function handleInteract(item, type, countSpan) {
   try {
     const res = await postJson('/api/interact', { mediaId: item.id, type });
     item.likes = res.likes;
     item.shares = res.shares;
-    if (btnEl) {
-      btnEl.textContent =
-        type === 'like' ? `❤️ ${formatCount(res.likes)}` : `🔗 ${formatCount(res.shares)}`;
+    if (countSpan) {
+      countSpan.textContent = formatCount(type === 'like' ? res.likes : res.shares);
     }
     if (type === 'share') {
       const link = shareUrlFor(item);
@@ -174,54 +233,12 @@ async function handleInteract(item, type, btnEl) {
         await navigator.share({ title: item.filename, url: link }).catch(() => {});
       } else if (navigator.clipboard) {
         await navigator.clipboard.writeText(link);
-        if (btnEl) btnEl.textContent = 'Copied Link!';
       }
     }
   } catch {
-    // ignore transient error
+    // ignore transient errors
   }
 }
-
-function preloadMediaBatch(items, startIndex = 0, count = 4) {
-  for (let i = startIndex; i < Math.min(items.length, startIndex + count); i++) {
-    const item = items[i];
-    if (!item?.url || preloadedUrls.has(item.url)) continue;
-    preloadedUrls.add(item.url);
-    const mime = (item.mimeType || '').toLowerCase();
-    if (mime.startsWith('image/')) {
-      const img = new Image();
-      img.src = item.url;
-    } else if (mime.startsWith('video/')) {
-      fetch(item.url, { mode: 'no-cors' }).catch(() => {});
-    }
-  }
-}
-
-function isAnyModalOpen() {
-  return (
-    !pinModal.classList.contains('hidden') ||
-    !mediaModal.classList.contains('hidden') ||
-    !uploadModal.classList.contains('hidden')
-  );
-}
-
-window.addEventListener(
-  'scroll',
-  () => {
-    if (isAnyModalOpen()) {
-      mainHeader.classList.remove('header-hidden');
-      return;
-    }
-    const y = window.scrollY;
-    if (y > lastScrollY && y > 64) {
-      mainHeader.classList.add('header-hidden');
-    } else if (y < lastScrollY) {
-      mainHeader.classList.remove('header-hidden');
-    }
-    lastScrollY = Math.max(0, y);
-  },
-  { passive: true },
-);
 
 function openMediaModal(item, list = feedItems, idx = 0) {
   activeModalItem = item;
@@ -229,23 +246,86 @@ function openMediaModal(item, list = feedItems, idx = 0) {
   modalMediaBox.innerHTML = renderMediaElement(item);
   modalMediaTitle.textContent = item.filename;
   modalMediaMeta.textContent = `${item.sizeFormatted || ''} • ${item.mimeType || ''}`;
-  modalLikeBtn.textContent = `❤️ ${formatCount(item.likes)}`;
-  modalShareBtn.textContent = `🔗 Share (${formatCount(item.shares)})`;
+  modalLikeBtn.textContent = `Like (${formatCount(item.likes)})`;
+  modalShareBtn.textContent = `Share (${formatCount(item.shares)})`;
   mediaModal.classList.remove('hidden');
 }
 
 function switchTab(tab) {
-  const isFeed = tab === 'feed';
-  feedView.classList.toggle('hidden', !isFeed);
-  profileView.classList.toggle('hidden', isFeed);
-  tabFeedBtn.classList.toggle('btn-primary', isFeed);
-  tabFeedBtn.classList.toggle('btn-secondary', !isFeed);
-  tabProfileBtn.classList.toggle('btn-primary', !isFeed);
-  tabProfileBtn.classList.toggle('btn-secondary', isFeed);
-  userSubtitle.textContent = isFeed ? 'Public Reels & Media Feed' : 'Instagram-Style User Profile';
+  activeTab = tab;
+  mainHeader.classList.remove('header-hidden');
+
+  feedView.classList.toggle('hidden', tab !== 'feed');
+  reelsView.classList.toggle('hidden', tab !== 'reels');
+  profileView.classList.toggle('hidden', tab !== 'profile');
+
+  navFeed.setAttribute('aria-current', tab === 'feed' ? 'page' : 'false');
+  navReels.setAttribute('aria-current', tab === 'reels' ? 'page' : 'false');
+  navProfile.setAttribute('aria-current', tab === 'profile' ? 'page' : 'false');
+
+  userSubtitle.textContent =
+    tab === 'feed' ? 'Public feed' : tab === 'reels' ? 'Reels' : 'User profile';
+
+  if (tab === 'reels') renderReels();
 }
 
-function renderFeed() {
+function createFeedCard(item, idx, list) {
+  const uploader = item.username
+    ? `@${item.username}`
+    : item.firstName || `User ${item.telegramUserId}`;
+  const initials = uploader.replace('@', '').slice(0, 2).toUpperCase();
+  const meta = [item.sizeFormatted, item.mimeType].filter(Boolean).join(' • ');
+
+  const card = document.createElement('article');
+  card.className = 'card';
+  card.innerHTML = `
+    <div class="card-header">
+      <button class="uploader-link" type="button">
+        <span class="uploader-dot">${escapeHtml(initials)}</span>
+        <span>${escapeHtml(uploader)}</span>
+      </button>
+      <span class="meta">${escapeHtml(item.sizeFormatted || '')}</span>
+    </div>
+    <div class="preview">${renderMediaElement(item)}</div>
+    <div class="card-body">
+      <div class="filename">${escapeHtml(item.filename)}</div>
+      <div class="meta">${escapeHtml(meta)}</div>
+      <div class="actions">
+        <button class="action-pill like-btn" type="button">
+          <i data-lucide="heart"></i>
+          <span class="like-count">${formatCount(item.likes)}</span>
+        </button>
+        <button class="action-pill share-btn" type="button">
+          <i data-lucide="share-2"></i>
+          <span class="share-count">${formatCount(item.shares)}</span>
+        </button>
+      </div>
+    </div>
+  `;
+
+  card.querySelector('.uploader-link').addEventListener('click', () => {
+    activeTargetUserId = item.telegramUserId;
+    localStorage.setItem(STORAGE_ID_KEY, String(activeTargetUserId));
+    switchTab('profile');
+    void loadProfile();
+  });
+
+  const likeBtn = card.querySelector('.like-btn');
+  const likeCount = card.querySelector('.like-count');
+  likeBtn.addEventListener('click', () => {
+    likeBtn.classList.add('liked');
+    void handleInteract(item, 'like', likeCount);
+  });
+
+  const shareBtn = card.querySelector('.share-btn');
+  const shareCount = card.querySelector('.share-count');
+  shareBtn.addEventListener('click', () => void handleInteract(item, 'share', shareCount));
+
+  preloadMediaBatch(list, idx + 1, 2);
+  return card;
+}
+
+function renderFeed(reset = false) {
   const filtered = feedItems.filter((item) => {
     const mime = (item.mimeType || '').toLowerCase();
     if (activeFeedFilter === 'video') return mime.startsWith('video/');
@@ -253,73 +333,115 @@ function renderFeed() {
     return true;
   });
 
+  const videoCount = feedItems.filter((i) => (i.mimeType || '').toLowerCase().startsWith('video/')).length;
+  reelsBadge.textContent = String(videoCount);
+  reelsBadge.classList.toggle('hidden', videoCount === 0);
+
+  if (reset) {
+    feedGrid.innerHTML = '';
+  }
   if (filtered.length === 0) {
     feedGrid.innerHTML = '<div class="empty">No media in the public feed yet.</div>';
     return;
   }
 
-  feedGrid.innerHTML = filtered
-    .map((item, idx) => {
-      const uploader = item.username
-        ? `@${item.username}`
-        : item.firstName || `User ${item.telegramUserId}`;
-      const meta = [item.sizeFormatted, item.mimeType].filter(Boolean).join(' • ');
-      return `
-        <article class="card">
-          <div class="preview" data-idx="${idx}">${renderMediaElement(item)}</div>
-          <div class="card-body">
-            <button class="uploader-link" type="button" data-uid="${item.telegramUserId}">${escapeHtml(uploader)}</button>
-            <div class="filename">${escapeHtml(item.filename)}</div>
-            <div class="meta">${escapeHtml(meta)}</div>
-            <div class="actions">
-              <button class="btn btn-secondary like-btn" type="button" data-idx="${idx}">❤️ ${formatCount(item.likes)}</button>
-              <button class="btn btn-primary share-btn" type="button" data-idx="${idx}">🔗 ${formatCount(item.shares)}</button>
-            </div>
-          </div>
-        </article>
-      `;
-    })
-    .join('');
+  feedGrid.innerHTML = '';
+  filtered.forEach((item, idx) => {
+    feedGrid.appendChild(createFeedCard(item, idx, filtered));
+  });
+  refreshIcons();
+}
 
-  for (const el of feedGrid.querySelectorAll('.preview')) {
-    el.addEventListener('click', () => {
-      const i = Number(el.dataset.idx);
-      openMediaModal(filtered[i], filtered, i);
-    });
+function renderReels() {
+  const videos = feedItems.filter((i) => (i.mimeType || '').toLowerCase().startsWith('video/'));
+  const list = videos.length > 0 ? videos : feedItems;
+  reelsTrack.innerHTML = '';
+  if (list.length === 0) {
+    reelsTrack.innerHTML = '<div class="empty">No reels available yet.</div>';
+    return;
   }
-  preloadMediaBatch(filtered, 0, 5);
-  for (const el of feedGrid.querySelectorAll('.uploader-link')) {
-    el.addEventListener('click', () => {
-      activeTargetUserId = Number(el.dataset.uid);
-      localStorage.setItem(STORAGE_ID_KEY, String(activeTargetUserId));
+
+  list.forEach((item, idx) => {
+    const uploader = item.username
+      ? `@${item.username}`
+      : item.firstName || `User ${item.telegramUserId}`;
+    const slide = document.createElement('div');
+    slide.className = 'reel-slide';
+    slide.innerHTML = `
+      ${renderMediaElement(item, true)}
+      <div class="reel-overlay-left">
+        <button class="uploader-link" type="button" style="color:#fff">${escapeHtml(uploader)}</button>
+        <div class="filename" style="margin-top:4px">${escapeHtml(item.filename)}</div>
+      </div>
+      <div class="reel-overlay-right">
+        <div>
+          <button class="reel-action like-btn" type="button"><i data-lucide="heart"></i></button>
+          <div class="reel-count like-count">${formatCount(item.likes)}</div>
+        </div>
+        <div>
+          <button class="reel-action share-btn" type="button"><i data-lucide="send"></i></button>
+          <div class="reel-count share-count">${formatCount(item.shares)}</div>
+        </div>
+      </div>
+    `;
+    slide.querySelector('.uploader-link').addEventListener('click', () => {
+      activeTargetUserId = item.telegramUserId;
       switchTab('profile');
       void loadProfile();
     });
-  }
-  for (const el of feedGrid.querySelectorAll('.like-btn')) {
-    el.addEventListener('click', () => void handleInteract(filtered[Number(el.dataset.idx)], 'like', el));
-  }
-  for (const el of feedGrid.querySelectorAll('.share-btn')) {
-    el.addEventListener('click', () => void handleInteract(filtered[Number(el.dataset.idx)], 'share', el));
-  }
+    slide.querySelector('.like-btn').addEventListener('click', () => {
+      void handleInteract(item, 'like', slide.querySelector('.like-count'));
+    });
+    slide.querySelector('.share-btn').addEventListener('click', () => {
+      void handleInteract(item, 'share', slide.querySelector('.share-count'));
+    });
+    reelsTrack.appendChild(slide);
+    if (idx === 0) preloadMediaBatch(list, 1, 3);
+  });
+  refreshIcons();
 }
 
-async function loadPublicFeed() {
-  feedStatus.textContent = 'Loading public feed…';
-  feedStatus.classList.remove('hidden');
+async function loadPublicFeed(reset = false) {
+  if (isLoadingFeed || (!reset && !feedHasMore)) return;
+  isLoadingFeed = true;
+  if (reset) {
+    feedOffset = 0;
+    feedHasMore = true;
+    feedItems = [];
+    feedStatus.textContent = 'Loading feed...';
+    feedStatus.classList.remove('hidden');
+  }
+
   try {
-    const data = await postJson('/api/getPublicFeed', { limit: 60 });
+    const data = await postJson('/api/getPublicFeed', { limit: PAGE_SIZE, offset: feedOffset });
     feedStatus.classList.add('hidden');
-    feedItems = Array.isArray(data.items) ? data.items : [];
-    renderFeed();
-    if (paramMediaId) {
+    const batch = Array.isArray(data.items) ? data.items : [];
+    feedItems = reset ? batch : [...feedItems, ...batch];
+    feedOffset += batch.length;
+    feedHasMore = Boolean(data.hasMore);
+    renderFeed(reset);
+    if (activeTab === 'reels') renderReels();
+
+    if (reset && paramMediaId) {
       const target = feedItems.find((x) => String(x.id) === String(paramMediaId));
-      if (target) openMediaModal(target);
+      if (target) openMediaModal(target, feedItems, 0);
     }
   } catch (err) {
     feedStatus.textContent = `Failed to load feed: ${err.message}`;
+  } finally {
+    isLoadingFeed = false;
   }
 }
+
+const infiniteObserver = new IntersectionObserver(
+  (entries) => {
+    if (entries.some((e) => e.isIntersecting) && activeTab === 'feed') {
+      void loadPublicFeed(false);
+    }
+  },
+  { rootMargin: '400px' },
+);
+infiniteObserver.observe(feedSentinel);
 
 function renderProfileGrid() {
   if (profileItems.length === 0) {
@@ -331,7 +453,7 @@ function renderProfileGrid() {
       return `
         <div class="ig-tile" data-idx="${idx}">
           ${renderMediaElement(item)}
-          <span class="ig-tile-badge">❤️ ${formatCount(item.likes)}</span>
+          <span class="ig-tile-badge">${formatCount(item.likes)} likes</span>
         </div>
       `;
     })
@@ -349,14 +471,14 @@ function renderProfileGrid() {
 async function loadProfile() {
   if (!activeTargetUserId) {
     igProfileCard.classList.add('hidden');
-    profileStatus.textContent = 'Enter a Telegram User ID above to view their Instagram-style profile.';
+    profileStatus.textContent = 'Enter a Telegram user ID above to load a profile.';
     profileStatus.classList.remove('hidden');
     profileGrid.innerHTML = '';
     return;
   }
 
   tgIdInput.value = String(activeTargetUserId);
-  profileStatus.textContent = 'Loading profile…';
+  profileStatus.textContent = 'Loading profile...';
   profileStatus.classList.remove('hidden');
 
   const payload = { telegramUserId: activeTargetUserId };
@@ -386,6 +508,7 @@ async function loadProfile() {
       savePinSession(activeTargetUserId, activePin);
     }
     renderProfileGrid();
+    refreshIcons();
   } catch (err) {
     const isPinReq =
       err.parameters?.code === 'PIN_REQUIRED' || String(err.message || '').includes('PIN required');
@@ -395,7 +518,7 @@ async function loadProfile() {
       clearPinSession(activeTargetUserId);
       profileStatus.classList.add('hidden');
       igProfileCard.classList.add('hidden');
-      profileGrid.innerHTML = '<div class="empty">🔒 Profile is PIN protected.</div>';
+      profileGrid.innerHTML = '<div class="empty">Profile is PIN protected.</div>';
       pinInput.value = '';
       pinError.classList.add('hidden');
       pinModalDesc.textContent = isBadPin
@@ -409,21 +532,33 @@ async function loadProfile() {
   }
 }
 
-tabFeedBtn.addEventListener('click', () => switchTab('feed'));
-tabProfileBtn.addEventListener('click', () => {
+navFeed.addEventListener('click', () => switchTab('feed'));
+navReels.addEventListener('click', () => switchTab('reels'));
+navProfile.addEventListener('click', () => {
   switchTab('profile');
   void loadProfile();
 });
-refreshFeedBtn.addEventListener('click', () => void loadPublicFeed());
+navUpload.addEventListener('click', () => {
+  mainHeader.classList.remove('header-hidden');
+  uploadUidInput.value = activeTargetUserId ? String(activeTargetUserId) : '';
+  uploadFileInput.value = '';
+  uploadError.classList.add('hidden');
+  uploadProgressWrap.classList.add('hidden');
+  uploadProgress.value = 0;
+  uploadProgressLabel.textContent = '0%';
+  uploadModal.classList.remove('hidden');
+});
 
-for (const tab of filterTabs) {
-  tab.addEventListener('click', () => {
-    activeFeedFilter = tab.dataset.type || 'all';
-    for (const t of filterTabs) {
-      t.classList.toggle('btn-primary', t === tab);
-      t.classList.toggle('btn-secondary', t !== tab);
-    }
-    renderFeed();
+refreshBtn.addEventListener('click', () => {
+  if (activeTab === 'profile') void loadProfile();
+  else void loadPublicFeed(true);
+});
+
+for (const chip of filterChips) {
+  chip.addEventListener('click', () => {
+    activeFeedFilter = chip.dataset.type || 'all';
+    for (const c of filterChips) c.classList.toggle('active', c === chip);
+    renderFeed(true);
   });
 }
 
@@ -455,31 +590,27 @@ pinSubmitBtn.addEventListener('click', () => {
 pinCancelBtn.addEventListener('click', () => pinModal.classList.add('hidden'));
 modalCloseBtn.addEventListener('click', () => mediaModal.classList.add('hidden'));
 modalLikeBtn.addEventListener('click', () => {
-  if (activeModalItem) void handleInteract(activeModalItem, 'like', modalLikeBtn);
+  if (activeModalItem) {
+    void handleInteract(activeModalItem, 'like').then(() => {
+      modalLikeBtn.textContent = `Like (${formatCount(activeModalItem.likes)})`;
+    });
+  }
 });
 modalShareBtn.addEventListener('click', () => {
-  if (activeModalItem) void handleInteract(activeModalItem, 'share', modalShareBtn);
-});
-
-openUploadBtn.addEventListener('click', () => {
-  mainHeader.classList.remove('header-hidden');
-  uploadUidInput.value = activeTargetUserId ? String(activeTargetUserId) : '';
-  uploadFileInput.value = '';
-  uploadError.classList.add('hidden');
-  uploadProgressWrap.classList.add('hidden');
-  uploadProgress.value = 0;
-  uploadProgressLabel.textContent = '0%';
-  uploadModal.classList.remove('hidden');
+  if (activeModalItem) {
+    void handleInteract(activeModalItem, 'share').then(() => {
+      modalShareBtn.textContent = `Share (${formatCount(activeModalItem.shares)})`;
+    });
+  }
 });
 
 uploadCancelBtn.addEventListener('click', () => uploadModal.classList.add('hidden'));
-
 uploadSubmitBtn.addEventListener('click', async () => {
   uploadError.classList.add('hidden');
   const uid = Number(uploadUidInput.value.trim());
   const file = uploadFileInput.files?.[0];
   if (!Number.isSafeInteger(uid) || uid <= 0) {
-    uploadError.textContent = 'Enter a valid Telegram User ID.';
+    uploadError.textContent = 'Enter a valid Telegram user ID.';
     uploadError.classList.remove('hidden');
     return;
   }
@@ -497,7 +628,7 @@ uploadSubmitBtn.addEventListener('click', async () => {
   uploadSubmitBtn.disabled = true;
   uploadProgressWrap.classList.remove('hidden');
   uploadProgress.value = 0;
-  uploadProgressLabel.textContent = '0% • Uploading…';
+  uploadProgressLabel.textContent = '0% • Uploading';
 
   try {
     const uploaded = await new Promise((resolve, reject) => {
@@ -508,7 +639,7 @@ uploadSubmitBtn.addEventListener('click', async () => {
         if (ev.lengthComputable) {
           const pct = Math.round((ev.loaded / ev.total) * 100);
           uploadProgress.value = pct;
-          uploadProgressLabel.textContent = `${pct}% • Uploading…`;
+          uploadProgressLabel.textContent = `${pct}% • Uploading`;
         }
       };
       xhr.onload = () => {
@@ -530,7 +661,7 @@ uploadSubmitBtn.addEventListener('click', async () => {
     });
 
     uploadProgress.value = 100;
-    uploadProgressLabel.textContent = '100% • Publishing to Public Feed…';
+    uploadProgressLabel.textContent = '100% • Publishing';
     await postJson('/api/publishUpload', {
       telegramUserId: uid,
       url: uploaded.url,
@@ -543,7 +674,7 @@ uploadSubmitBtn.addEventListener('click', async () => {
     localStorage.setItem(STORAGE_ID_KEY, String(uid));
     uploadModal.classList.add('hidden');
     switchTab('feed');
-    await loadPublicFeed();
+    await loadPublicFeed(true);
   } catch (err) {
     uploadError.textContent = err.message || 'Upload failed.';
     uploadError.classList.remove('hidden');
@@ -557,11 +688,12 @@ if (window.Telegram?.WebApp) {
   window.Telegram.WebApp.expand();
 }
 
-// Default: Public Feed, unless ?uid= is explicitly passed without ?media=
+refreshIcons();
+
 if (Number.isSafeInteger(paramUid) && paramUid > 0 && !paramMediaId) {
   switchTab('profile');
   void loadProfile();
 } else {
   switchTab('feed');
-  void loadPublicFeed();
+  void loadPublicFeed(true);
 }
