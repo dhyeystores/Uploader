@@ -9,26 +9,35 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 data class MediaItem(
-    val id: Long,
+    val id: String,
     val telegramUserId: Long,
+    val username: String,
+    val firstName: String,
     val url: String,
     val filename: String,
     val sizeFormatted: String,
     val mimeType: String,
+    val likes: Int,
+    val shares: Int,
     val createdAt: String,
 )
 
 data class MediaResponse(
     val targetUserId: Long,
     val hasPin: Boolean,
+    val uploadsCount: Int,
+    val totalLikes: Int,
+    val totalShares: Int,
     val items: List<MediaItem>,
 )
 
 class PinRequiredException(val isInvalid: Boolean, message: String) : Exception(message)
 
 object ApiClient {
-    private const val MY_MEDIA_URL = "https://tg2ig-puce.vercel.app/api/getMyMedia"
-    private const val PUBLIC_FEED_URL = "https://tg2ig-puce.vercel.app/api/getPublicFeed"
+    const val BASE_WEB_URL = "https://tg2ig.dhyey.cc"
+    private const val MY_MEDIA_URL = "$BASE_WEB_URL/api/getMyMedia"
+    private const val PUBLIC_FEED_URL = "$BASE_WEB_URL/api/getPublicFeed"
+    private const val INTERACT_URL = "$BASE_WEB_URL/api/interact"
 
     fun fetchPublicFeed(limit: Int = 60): List<MediaItem> {
         val conn = (URL(PUBLIC_FEED_URL).openConnection() as HttpURLConnection).apply {
@@ -49,6 +58,32 @@ object ApiClient {
             throw IllegalStateException(json.optString("error", "Request failed ($status)"))
         }
         return parseItems(json.optJSONArray("items") ?: JSONArray())
+    }
+
+    fun interact(mediaId: String, type: String): Pair<Int, Int> {
+        val conn = (URL(INTERACT_URL).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 10_000
+            readTimeout = 15_000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json")
+        }
+        OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+            writer.write(
+                JSONObject().apply {
+                    put("mediaId", mediaId)
+                    put("type", type)
+                }.toString()
+            )
+        }
+        val status = conn.responseCode
+        val stream = if (status in 200..299) conn.inputStream else conn.errorStream
+        val body = BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
+        val json = JSONObject(body)
+        if (status !in 200..299) {
+            throw IllegalStateException(json.optString("error", "Interact failed ($status)"))
+        }
+        return json.optInt("likes", 0) to json.optInt("shares", 0)
     }
 
     fun fetchMedia(telegramUserId: Long, pin: String?): MediaResponse {
@@ -89,10 +124,14 @@ object ApiClient {
         }
 
         val items = parseItems(json.optJSONArray("items") ?: JSONArray())
+        val stats = json.optJSONObject("stats")
 
         return MediaResponse(
             targetUserId = json.optLong("targetUserId", telegramUserId),
             hasPin = json.optBoolean("hasPin", false),
+            uploadsCount = stats?.optInt("uploads", items.size) ?: items.size,
+            totalLikes = stats?.optInt("likes", 0) ?: 0,
+            totalShares = stats?.optInt("shares", 0) ?: 0,
             items = items,
         )
     }
@@ -102,12 +141,16 @@ object ApiClient {
             val obj = itemsJson.getJSONObject(i)
             add(
                 MediaItem(
-                    id = obj.optLong("id"),
+                    id = obj.optString("id", ""),
                     telegramUserId = obj.optLong("telegramUserId"),
+                    username = obj.optString("username", ""),
+                    firstName = obj.optString("firstName", ""),
                     url = obj.optString("url"),
                     filename = obj.optString("filename", "media"),
                     sizeFormatted = obj.optString("sizeFormatted", ""),
                     mimeType = obj.optString("mimeType", "application/octet-stream"),
+                    likes = obj.optInt("likes", 0),
+                    shares = obj.optInt("shares", 0),
                     createdAt = obj.optString("createdAt", ""),
                 )
             )

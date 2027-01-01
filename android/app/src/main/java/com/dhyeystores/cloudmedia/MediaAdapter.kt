@@ -18,9 +18,12 @@ import java.net.URL
 import java.util.concurrent.Executors
 
 class MediaAdapter(
+    private val onLike: (MediaItem, Int) -> Unit,
+    private val onShareWeb: (MediaItem, Int) -> Unit,
     private val onDownload: (MediaItem) -> Unit,
-    private val onShareToInstagram: (MediaItem) -> Unit,
-    private val onAutoUploadToInstagram: (MediaItem) -> Unit,
+    private val onManualUpload: (MediaItem) -> Unit,
+    private val onAutoUpload: (MediaItem) -> Unit,
+    private val onOpenProfile: (Long) -> Unit,
 ) : RecyclerView.Adapter<MediaAdapter.MediaViewHolder>() {
 
     private val items = mutableListOf<MediaItem>()
@@ -34,6 +37,13 @@ class MediaAdapter(
         notifyDataSetChanged()
     }
 
+    fun updateCounts(position: Int, likes: Int, shares: Int) {
+        if (position in items.indices) {
+            items[position] = items[position].copy(likes = likes, shares = shares)
+            notifyItemChanged(position)
+        }
+    }
+
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): MediaViewHolder {
         val view = LayoutInflater.from(parent.context).inflate(R.layout.item_media, parent, false)
         return MediaViewHolder(view)
@@ -42,16 +52,27 @@ class MediaAdapter(
     override fun onBindViewHolder(holder: MediaViewHolder, position: Int) {
         val item = items[position]
         val downloaded = MediaDownloader.isDownloaded(holder.itemView.context, item)
+        val uploaderLabel = when {
+            item.username.isNotBlank() && item.username != "null" -> "@${item.username}"
+            item.firstName.isNotBlank() && item.firstName != "null" -> item.firstName
+            else -> "User ${item.telegramUserId}"
+        }
+
+        holder.uploader.text = uploaderLabel
+        holder.uploader.setOnClickListener { onOpenProfile(item.telegramUserId) }
         holder.filename.text = item.filename
-        holder.meta.text = listOf(item.sizeFormatted, item.mimeType, if (downloaded) "Saved locally" else "Cloud only")
+        holder.meta.text = listOf(item.sizeFormatted, item.mimeType, if (downloaded) "Saved locally" else "Cloud")
             .filter { it.isNotBlank() }
             .joinToString(" • ")
-        holder.url.text = item.url
+
         holder.typeBadge.text = when {
-            item.mimeType.startsWith("video/") -> "VIDEO"
-            item.mimeType.startsWith("image/") -> "IMAGE"
+            item.mimeType.startsWith("video/") -> "REEL / VIDEO"
+            item.mimeType.startsWith("image/") -> "PHOTO"
             else -> "FILE"
         }
+
+        holder.likeBtn.text = "❤️ ${formatCount(item.likes)}"
+        holder.shareWebBtn.text = "🔗 ${formatCount(item.shares)}"
 
         holder.preview.setImageDrawable(null)
         holder.preview.tag = item.url
@@ -87,12 +108,22 @@ class MediaAdapter(
         }
 
         holder.downloadBtn.text = if (downloaded) "Saved" else "Download"
+        holder.likeBtn.setOnClickListener { onLike(item, holder.bindingAdapterPosition) }
+        holder.shareWebBtn.setOnClickListener { onShareWeb(item, holder.bindingAdapterPosition) }
         holder.downloadBtn.setOnClickListener { onDownload(item) }
-        holder.shareIgBtn.setOnClickListener { onShareToInstagram(item) }
-        holder.instagramBtn.setOnClickListener { onAutoUploadToInstagram(item) }
+        holder.shareIgBtn.setOnClickListener { onManualUpload(item) }
+        holder.instagramBtn.setOnClickListener { onAutoUpload(item) }
     }
 
     override fun getItemCount(): Int = items.size
+
+    private fun formatCount(n: Int): String {
+        return when {
+            n >= 1_000_000 -> String.format("%.1fM", n / 1_000_000.0)
+            n >= 1_000 -> String.format("%.1fK", n / 1_000.0)
+            else -> n.toString()
+        }
+    }
 
     private fun loadImageThumbnail(url: String): Bitmap? {
         return try {
@@ -132,9 +163,11 @@ class MediaAdapter(
     class MediaViewHolder(view: View) : RecyclerView.ViewHolder(view) {
         val preview: ImageView = view.findViewById(R.id.itemPreview)
         val typeBadge: TextView = view.findViewById(R.id.itemTypeBadge)
+        val uploader: TextView = view.findViewById(R.id.itemUploader)
         val filename: TextView = view.findViewById(R.id.itemFilename)
         val meta: TextView = view.findViewById(R.id.itemMeta)
-        val url: TextView = view.findViewById(R.id.itemUrl)
+        val likeBtn: Button = view.findViewById(R.id.likeBtn)
+        val shareWebBtn: Button = view.findViewById(R.id.shareWebBtn)
         val downloadBtn: Button = view.findViewById(R.id.downloadBtn)
         val shareIgBtn: Button = view.findViewById(R.id.shareIgBtn)
         val instagramBtn: Button = view.findViewById(R.id.instagramBtn)

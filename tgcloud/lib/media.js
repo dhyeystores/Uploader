@@ -21,8 +21,9 @@ export function escapeHtml(value) {
     .replaceAll('>', '&gt;');
 }
 
-export function userWebUrl(userId) {
-  return `${WEB_APP_BASE_URL}/?uid=${encodeURIComponent(userId)}`;
+export function userWebUrl(userId, mediaId) {
+  const base = `${WEB_APP_BASE_URL}/?uid=${encodeURIComponent(userId)}`;
+  return mediaId ? `${base}&media=${encodeURIComponent(mediaId)}` : base;
 }
 
 export function uploadKeyboard() {
@@ -37,13 +38,14 @@ export function loadingKeyboard(label) {
   };
 }
 
-export function uploadedKeyboard(url, userId) {
-  const row = [{ text: '🔗 Open File', url }];
-  if (userId) {
-    row.push({ text: '📂 My Media', url: userWebUrl(userId) });
-  }
+export function uploadedKeyboard(userId, mediaId) {
   return {
-    inline_keyboard: [row],
+    inline_keyboard: [
+      [
+        { text: '🌐 View on Web', url: userWebUrl(userId, mediaId) },
+        { text: '🔥 Public Feed', url: `${WEB_APP_BASE_URL}/` },
+      ],
+    ],
   };
 }
 
@@ -165,10 +167,18 @@ export async function syncToBackend(action, payload) {
     });
     if (!res.ok) {
       console.error('Sync backend failed:', res.status, await res.text());
+      return null;
     }
+    return await res.json();
   } catch (err) {
     console.error('Sync backend error:', err);
+    return null;
   }
+}
+
+export async function getBotStatus(userId) {
+  const res = await syncToBackend('botStatus', userId ? { telegramUserId: userId } : {});
+  return res || { stopEditing: false, queuePriority: 'normal', banned: false };
 }
 
 export function parseLastMessageReference(message) {
@@ -251,8 +261,8 @@ export async function handleMediaUpdate(message, isChannelPost) {
           ].join('\n'),
           reply_markup: {
             inline_keyboard: [
-              [{ text: '📂 My Media (Auto-Connected)', url: userWebUrl(userId) }],
-              [{ text: '🌐 Public Common Feed', url: `${WEB_APP_BASE_URL}/feed.html` }],
+              [{ text: '🔥 Public Common Feed', url: `${WEB_APP_BASE_URL}/` }],
+              [{ text: '👤 My Profile (Auto-Connected)', url: userWebUrl(userId) }],
             ],
           },
         });

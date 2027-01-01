@@ -1,5 +1,14 @@
 from http.server import BaseHTTPRequestHandler
-from api._db import DESCENDING, get_db, read_json, send_json, serialize_upload, verify_pin
+from api._db import (
+    DESCENDING,
+    _seeded_range,
+    get_db,
+    get_stats_config,
+    read_json,
+    send_json,
+    serialize_upload,
+    verify_pin,
+)
 
 
 class handler(BaseHTTPRequestHandler):
@@ -43,21 +52,39 @@ class handler(BaseHTTPRequestHandler):
                     )
                     return
 
+            stats_cfg = get_stats_config(db)
             rows = list(
                 db["uploads"]
                 .find({"telegramUserId": target_id})
                 .sort("_id", DESCENDING)
                 .limit(200)
             )
-            items = [serialize_upload(r) for r in rows]
+            items = [serialize_upload(r, stats_cfg) for r in rows]
+
+            first_name = next((r.get("firstName") for r in rows if r.get("firstName")), None)
+            username = next((r.get("username") for r in rows if r.get("username")), None)
+            real_uploads = db["uploads"].count_documents({"telegramUserId": target_id})
+            total_likes = sum(i["likes"] for i in items)
+            total_shares = sum(i["shares"] for i in items)
+            if stats_cfg.get("enabled"):
+                uploads_count = real_uploads + _seeded_range(
+                    f"uploads:{target_id}", stats_cfg["uploadsMin"], stats_cfg["uploadsMax"]
+                )
+            else:
+                uploads_count = real_uploads
 
             send_json(
                 self,
                 200,
                 {
-                    "user": {"id": target_id, "first_name": "Web User", "username": None},
+                    "user": {"id": target_id, "first_name": first_name, "username": username},
                     "targetUserId": target_id,
                     "hasPin": has_pin,
+                    "stats": {
+                        "uploads": uploads_count,
+                        "likes": total_likes,
+                        "shares": total_shares,
+                    },
                     "items": items,
                 },
             )

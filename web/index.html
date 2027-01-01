@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>My Cloud Media</title>
+    <title>TG2IG — Cloud Reels &amp; Profile</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <link rel="stylesheet" href="./styles.css" />
   </head>
@@ -11,48 +11,77 @@
     <main class="container">
       <header class="header">
         <div>
-          <h1>My Cloud Media</h1>
-          <p id="user-subtitle" class="subtitle">Loading your Telegram account…</p>
+          <h1>TG2IG</h1>
+          <p id="user-subtitle" class="subtitle">Public Reels &amp; Media Feed</p>
         </div>
         <div class="header-actions">
-          <a href="./feed.html" class="btn btn-secondary">🌐 Public Feed</a>
-          <button id="lock-btn" class="btn btn-secondary hidden" type="button">🔒 Lock</button>
-          <button id="refresh-btn" class="btn btn-secondary" type="button">Refresh</button>
+          <button id="tab-feed-btn" class="btn btn-primary" type="button">🔥 Public Feed</button>
+          <button id="tab-profile-btn" class="btn btn-secondary" type="button">👤 Profile</button>
+          <a href="./admin.html" class="btn btn-secondary">⚙️ Admin</a>
         </div>
       </header>
 
-      <section class="id-bar">
-        <label for="tg-id-input" class="id-label">Telegram ID</label>
-        <input
-          id="tg-id-input"
-          class="search-input id-input"
-          type="text"
-          inputmode="numeric"
-          placeholder="Enter Telegram User ID…"
-        />
-        <button id="switch-id-btn" class="btn btn-primary" type="button">Load ID</button>
-        <button id="my-id-btn" class="btn btn-secondary hidden" type="button">My ID</button>
+      <!-- Public Feed View (Default) -->
+      <section id="feed-view">
+        <section class="toolbar">
+          <button class="btn btn-primary filter-tab" data-type="all" type="button">All</button>
+          <button class="btn btn-secondary filter-tab" data-type="video" type="button">Reels</button>
+          <button class="btn btn-secondary filter-tab" data-type="image" type="button">Photos</button>
+          <button id="refresh-feed-btn" class="btn btn-secondary" type="button">Refresh</button>
+        </section>
+        <div id="feed-status" class="status-banner hidden"></div>
+        <section id="feed-grid" class="media-grid"></section>
       </section>
 
-      <section class="toolbar">
-        <input
-          id="search-input"
-          class="search-input"
-          type="search"
-          placeholder="Filter by filename, MIME type, or URL…"
-          autocomplete="off"
-        />
-        <span id="count-badge" class="badge">0 files</span>
-      </section>
+      <!-- Instagram-Style Profile View -->
+      <section id="profile-view" class="hidden">
+        <section class="id-bar">
+          <label for="tg-id-input" class="id-label">Telegram ID</label>
+          <input
+            id="tg-id-input"
+            class="search-input id-input"
+            type="text"
+            inputmode="numeric"
+            placeholder="Enter Telegram User ID…"
+          />
+          <button id="switch-id-btn" class="btn btn-primary" type="button">Load Profile</button>
+          <button id="lock-btn" class="btn btn-secondary hidden" type="button">🔒 Lock</button>
+        </section>
 
-      <div id="status-banner" class="status-banner hidden"></div>
-      <section id="media-grid" class="media-grid"></section>
+        <section id="ig-profile-card" class="ig-profile hidden">
+          <div class="ig-avatar-ring">
+            <div id="ig-avatar" class="ig-avatar">TG</div>
+          </div>
+          <div class="ig-profile-info">
+            <div id="ig-display-name" class="ig-name">Telegram User</div>
+            <div id="ig-handle" class="ig-handle">ID: —</div>
+            <div class="ig-stats">
+              <div class="ig-stat">
+                <strong id="stat-uploads">0</strong>
+                <span>Uploads</span>
+              </div>
+              <div class="ig-stat">
+                <strong id="stat-likes">0</strong>
+                <span>Likes</span>
+              </div>
+              <div class="ig-stat">
+                <strong id="stat-shares">0</strong>
+                <span>Shares</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <div id="profile-status" class="status-banner hidden"></div>
+        <section id="profile-grid" class="ig-grid"></section>
+      </section>
     </main>
 
-    <div id="pin-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="pin-modal-title">
+    <!-- PIN Unlock Modal -->
+    <div id="pin-modal" class="modal hidden" role="dialog" aria-modal="true">
       <div class="modal-card">
-        <h2 id="pin-modal-title">Set Security PIN</h2>
-        <p id="pin-modal-desc" class="subtitle">Protect access to this Telegram ID with a 4–8 digit PIN.</p>
+        <h2 id="pin-modal-title">Enter Security PIN</h2>
+        <p id="pin-modal-desc" class="subtitle">Protected by PIN (saved for 7 days once unlocked).</p>
         <input
           id="pin-input"
           class="search-input modal-input"
@@ -65,6 +94,20 @@
         <div class="modal-actions">
           <button id="pin-submit-btn" class="btn btn-primary" type="button">Unlock</button>
           <button id="pin-cancel-btn" class="btn btn-secondary" type="button">Cancel</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Media Lightbox Modal -->
+    <div id="media-modal" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-card modal-wide">
+        <div id="modal-media-box" class="modal-media-box"></div>
+        <div id="modal-media-title" class="filename" style="margin-top: 10px"></div>
+        <div id="modal-media-meta" class="meta"></div>
+        <div class="modal-actions">
+          <button id="modal-like-btn" class="btn btn-secondary" type="button">❤️ 0</button>
+          <button id="modal-share-btn" class="btn btn-primary" type="button">🔗 Share</button>
+          <button id="modal-close-btn" class="btn btn-secondary" type="button">Close</button>
         </div>
       </div>
     </div>

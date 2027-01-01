@@ -33,7 +33,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var adapter: MediaAdapter
 
     private var currentPin: String? = null
-    private var showingPublicFeed = false
+    private var showingPublicFeed = true
 
     companion object {
         private const val PIN_TTL_MS = 7L * 24L * 60L * 60L * 1000L
@@ -55,9 +55,17 @@ class MainActivity : AppCompatActivity() {
         val recycler: RecyclerView = findViewById(R.id.mediaRecycler)
         recycler.layoutManager = LinearLayoutManager(this)
         adapter = MediaAdapter(
+            onLike = { item, pos -> interactItem(item, pos, "like", shareAfter = false) },
+            onShareWeb = { item, pos -> interactItem(item, pos, "share", shareAfter = true) },
             onDownload = { item -> downloadItem(item, shareMode = ShareMode.NONE) },
-            onShareToInstagram = { item -> downloadItem(item, shareMode = ShareMode.MANUAL_SHARE) },
-            onAutoUploadToInstagram = { item -> downloadItem(item, shareMode = ShareMode.AUTO_UPLOAD) }
+            onManualUpload = { item -> downloadItem(item, shareMode = ShareMode.MANUAL_SHARE) },
+            onAutoUpload = { item -> downloadItem(item, shareMode = ShareMode.AUTO_UPLOAD) },
+            onOpenProfile = { uid ->
+                showingPublicFeed = false
+                telegramIdInput.setText(uid.toString())
+                currentPin = getSavedPin(uid)
+                loadMedia()
+            }
         )
         recycler.adapter = adapter
 
@@ -84,7 +92,7 @@ class MainActivity : AppCompatActivity() {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
 
-        loadMedia()
+        loadPublicFeed()
     }
 
     override fun onResume() {
@@ -155,7 +163,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 runOnUiThread {
                     progressBar.visibility = View.GONE
-                    statusText.text = "ID ${res.targetUserId} • ${res.items.size} file(s)"
+                    statusText.text = "ID ${res.targetUserId} • Uploads: ${res.uploadsCount} • Likes: ${res.totalLikes} • Shares: ${res.totalShares}"
                     adapter.submitList(res.items)
                 }
             } catch (e: PinRequiredException) {
@@ -191,6 +199,29 @@ class MainActivity : AppCompatActivity() {
             }
             .setNegativeButton("Cancel", null)
             .show()
+    }
+
+    private fun interactItem(item: MediaItem, position: Int, type: String, shareAfter: Boolean) {
+        executor.execute {
+            try {
+                val (likes, shares) = ApiClient.interact(item.id, type)
+                runOnUiThread {
+                    adapter.updateCounts(position, likes, shares)
+                    if (shareAfter) {
+                        val shareLink = "${ApiClient.BASE_WEB_URL}/?uid=${item.telegramUserId}&media=${item.id}"
+                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                            this.type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, shareLink)
+                        }
+                        startActivity(Intent.createChooser(sendIntent, "Share via"))
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    Toast.makeText(this, "Action failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
     }
 
     private enum class ShareMode {

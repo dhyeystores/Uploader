@@ -27,6 +27,8 @@ class handler(BaseHTTPRequestHandler):
                     "filename": body["filename"],
                     "sizeFormatted": body.get("sizeFormatted"),
                     "mimeType": body.get("mimeType"),
+                    "likes": 0,
+                    "shares": 0,
                     "createdAt": datetime.now(timezone.utc),
                 }
                 res = db["uploads"].insert_one(doc)
@@ -54,6 +56,23 @@ class handler(BaseHTTPRequestHandler):
                 user_id = int(body["telegramUserId"])
                 db["user_pins"].delete_one({"telegramUserId": user_id})
                 send_json(self, 200, {"ok": True, "hasPin": False})
+                return
+
+            if action == "botStatus":
+                user_id = body.get("telegramUserId")
+                controls = db["bot_controls"].find_one({"_id": "global"}) or {}
+                banned = bool(
+                    user_id and db["banned_users"].find_one({"telegramUserId": int(user_id)})
+                )
+                send_json(
+                    self,
+                    200,
+                    {
+                        "stopEditing": bool(controls.get("stopEditing", False)),
+                        "queuePriority": controls.get("queuePriority", "normal"),
+                        "banned": banned,
+                    },
+                )
                 return
 
             send_json(self, 400, {"error": "Unknown action"})

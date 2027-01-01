@@ -11,7 +11,9 @@ id itemTypeBadge
 id itemUrl
 id loadBtn
 id mediaRecycler
+id myMediaTabBtn
 id progressBar
+id publicFeedTabBtn
 id shareIgBtn
 id statusText
 id telegramIdInput

@@ -1,5 +1,6 @@
 import { api, db } from 'sdk';
 import { uploads } from '../schema.js';
+import { WEB_APP_BASE_URL } from '../lib/config.js';
 import { logToChannel } from '../lib/logger.js';
 import {
   buildCaptionWithStatus,
@@ -57,7 +58,7 @@ export default async function (input) {
       mimeType: finalMime,
     });
 
-    await syncToBackend('upload', {
+    const syncRes = await syncToBackend('upload', {
       telegramUserId: userId,
       username: username ?? null,
       firstName: firstName ?? null,
@@ -67,20 +68,22 @@ export default async function (input) {
       mimeType: finalMime,
     });
 
+    const webLink = `${WEB_APP_BASE_URL}/?uid=${encodeURIComponent(userId)}${syncRes?.id ? `&media=${encodeURIComponent(syncRes.id)}` : ''}`;
+
     await logToChannel(
       [
         '☁️ <b>Media Uploaded</b>',
         `• User: ${escapeHtml(username ? `@${username}` : firstName || String(userId))} (<code>${userId}</code>)`,
         `• File: <code>${escapeHtml(finalName)}</code> (${escapeHtml(uploaded.size_formatted || '')})`,
-        `• URL: ${escapeHtml(uploaded.url)}`,
+        `• Web: <a href="${escapeHtml(webLink)}">Open in Feed</a>`,
       ].join('\n'),
     );
 
-    const markup = uploadedKeyboard(uploaded.url, userId);
+    const markup = uploadedKeyboard(userId, syncRes?.id);
     const statusHtml = [
-      '✅ <b>Uploaded to Cloud</b>',
+      '✅ <b>Uploaded</b>',
       `📄 <code>${escapeHtml(finalName)}</code> (${escapeHtml(uploaded.size_formatted || '')})`,
-      `🔗 <a href="${escapeHtml(uploaded.url)}">${escapeHtml(uploaded.url)}</a>`,
+      `🌐 <a href="${escapeHtml(webLink)}">View on Web</a>`,
     ].join('\n');
 
     if (supportsCaption) {

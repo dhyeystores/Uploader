@@ -1,7 +1,7 @@
 import { api, tasks } from 'sdk';
 import { LOG_CHANNEL_ID } from '../lib/config.js';
 import { formatProgressBar } from '../lib/logger.js';
-import { escapeHtml, extractMediaFromMessage, uploadKeyboard } from '../lib/media.js';
+import { escapeHtml, extractMediaFromMessage, getBotStatus, uploadKeyboard } from '../lib/media.js';
 
 // 10 edits per run with 3s delay => ~20 edits/min (safely under Telegram group/channel limits)
 const BATCH_SIZE = 10;
@@ -31,6 +31,28 @@ async function updateProgress(input, processed, edited, done) {
 
 export default async function (input, ctx) {
   const { chatId, cursor = 1, lastMessageId, editedCount = 0 } = input;
+  const botStatus = await getBotStatus();
+  if (botStatus.stopEditing) {
+    const stoppedText = `🛑 <b>Batch Edit Stopped by Admin</b>\n• Scanned: <b>${cursor - 1}</b> / <b>${lastMessageId}</b>\n• Media edited: <b>${editedCount}</b>`;
+    if (input.requesterChatId && input.requesterMsgId) {
+      await api.editMessageText({
+        chat_id: input.requesterChatId,
+        message_id: input.requesterMsgId,
+        text: stoppedText,
+        parse_mode: 'HTML',
+      }).catch(() => {});
+    }
+    if (input.logMsgId) {
+      await api.editMessageText({
+        chat_id: LOG_CHANNEL_ID,
+        message_id: input.logMsgId,
+        text: `👤 ${escapeHtml(input.requesterName || 'User')} (<code>${chatId}</code>)\n${stoppedText}`,
+        parse_mode: 'HTML',
+      }).catch(() => {});
+    }
+    return;
+  }
+
   let current = cursor;
   let edited = editedCount;
   const end = Math.min(lastMessageId, cursor + BATCH_SIZE - 1);

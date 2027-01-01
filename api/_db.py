@@ -49,14 +49,46 @@ def read_json(handler) -> dict:
     return json.loads(raw) if raw else {}
 
 
-def serialize_upload(doc: dict) -> dict:
+def _seeded_range(seed_key: str, min_val: int, max_val: int) -> int:
+    if max_val <= min_val:
+        return max(0, min_val)
+    h = int(hashlib.sha256(seed_key.encode("utf-8")).hexdigest()[:8], 16)
+    return min_val + (h % (max_val - min_val + 1))
+
+
+def get_stats_config(db) -> dict:
+    doc = db["bot_controls"].find_one({"_id": "stats_config"}) or {}
+    return {
+        "enabled": bool(doc.get("enabled", False)),
+        "likesMin": int(doc.get("likesMin", 1000)),
+        "likesMax": int(doc.get("likesMax", 2000)),
+        "sharesMin": int(doc.get("sharesMin", 500)),
+        "sharesMax": int(doc.get("sharesMax", 1500)),
+        "uploadsMin": int(doc.get("uploadsMin", 100)),
+        "uploadsMax": int(doc.get("uploadsMax", 500)),
+    }
+
+
+def serialize_upload(doc: dict, stats_cfg: dict | None = None) -> dict:
     created = doc.get("createdAt")
     if isinstance(created, datetime):
         created_str = created.astimezone(timezone.utc).isoformat()
     else:
         created_str = str(created or "")
+
+    doc_id = str(doc.get("_id", ""))
+    real_likes = int(doc.get("likes", 0))
+    real_shares = int(doc.get("shares", 0))
+
+    if stats_cfg and stats_cfg.get("enabled"):
+        likes = real_likes + _seeded_range(f"like:{doc_id}", stats_cfg["likesMin"], stats_cfg["likesMax"])
+        shares = real_shares + _seeded_range(f"share:{doc_id}", stats_cfg["sharesMin"], stats_cfg["sharesMax"])
+    else:
+        likes = real_likes
+        shares = real_shares
+
     return {
-        "id": str(doc.get("_id", "")),
+        "id": doc_id,
         "telegramUserId": doc.get("telegramUserId"),
         "username": doc.get("username"),
         "firstName": doc.get("firstName"),
@@ -64,6 +96,8 @@ def serialize_upload(doc: dict) -> dict:
         "filename": doc.get("filename"),
         "sizeFormatted": doc.get("sizeFormatted"),
         "mimeType": doc.get("mimeType"),
+        "likes": likes,
+        "shares": shares,
         "createdAt": created_str,
     }
 
@@ -71,9 +105,11 @@ def serialize_upload(doc: dict) -> dict:
 __all__ = [
     "DESCENDING",
     "get_db",
+    "get_stats_config",
     "hash_pin",
     "read_json",
     "send_json",
     "serialize_upload",
     "verify_pin",
+    "_seeded_range",
 ]

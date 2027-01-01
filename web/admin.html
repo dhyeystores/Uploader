@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TG2IG — Admin Panel</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="container">
+      <header class="header">
+        <div>
+          <h1>Admin Control Panel</h1>
+          <p class="subtitle">Stop batch edits, manage queue priority, ban/unban, and fake stats</p>
+        </div>
+        <a href="./" class="btn btn-secondary">← Back to Feed</a>
+      </header>
+
+      <section id="admin-login-card" class="admin-card">
+        <h2>Admin Sign-In</h2>
+        <div class="row-wrap">
+          <input id="admin-secret-input" class="search-input" type="password" placeholder="Enter Admin Secret…" />
+          <button id="admin-login-btn" class="btn btn-primary" type="button">Connect</button>
+        </div>
+        <p id="admin-error" class="error-text hidden"></p>
+      </section>
+
+      <section id="admin-panel" class="admin-panel hidden">
+        <div class="admin-card">
+          <h2>Batch Editing &amp; Queue Priority</h2>
+          <p id="admin-summary" class="subtitle"></p>
+          <div class="row-wrap" style="margin-top: 12px">
+            <button id="toggle-stop-btn" class="btn btn-danger" type="button">Stop Batch Editing</button>
+            <select id="priority-select" class="search-input" style="max-width: 180px">
+              <option value="high">Priority: High</option>
+              <option value="normal">Priority: Normal</option>
+              <option value="low">Priority: Low</option>
+            </select>
+            <button id="save-priority-btn" class="btn btn-primary" type="button">Set Priority</button>
+          </div>
+        </div>
+
+        <div class="admin-card">
+          <h2>Ban / Unban Users</h2>
+          <div class="row-wrap">
+            <input id="ban-uid-input" class="search-input" type="number" placeholder="Telegram User ID" />
+            <button id="ban-btn" class="btn btn-danger" type="button">Ban</button>
+            <button id="unban-btn" class="btn btn-secondary" type="button">Unban</button>
+          </div>
+          <p id="banned-list" class="subtitle" style="margin-top: 10px">Banned users: none</p>
+        </div>
+
+        <div class="admin-card">
+          <h2>Fake Stats Range (Likes, Shares, Uploads)</h2>
+          <div class="row-wrap" style="margin-bottom: 10px">
+            <label><input id="fake-enabled" type="checkbox" /> Enable Fake Stats</label>
+            <button class="btn btn-secondary preset-btn" data-min="1000" data-max="2000" type="button">1k–2k</button>
+            <button class="btn btn-secondary preset-btn" data-min="5000" data-max="10000" type="button">5k–10k</button>
+            <button class="btn btn-secondary preset-btn" data-min="10000" data-max="50000" type="button">10k–50k</button>
+          </div>
+          <div class="row-wrap">
+            <input id="likes-min" class="search-input" type="number" placeholder="Likes Min" />
+            <input id="likes-max" class="search-input" type="number" placeholder="Likes Max" />
+            <input id="shares-min" class="search-input" type="number" placeholder="Shares Min" />
+            <input id="shares-max" class="search-input" type="number" placeholder="Shares Max" />
+            <input id="uploads-min" class="search-input" type="number" placeholder="Uploads Min" />
+            <input id="uploads-max" class="search-input" type="number" placeholder="Uploads Max" />
+          </div>
+          <button id="save-stats-btn" class="btn btn-primary" style="margin-top: 12px" type="button">Save Fake Stats</button>
+        </div>
+      </section>
+    </main>
+
+    <script src="./admin.js"></script>
+  </body>
+</html>

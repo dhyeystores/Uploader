@@ -4,6 +4,7 @@ import { formatProgressBar, logToChannel } from '../lib/logger.js';
 import {
   escapeHtml,
   extractMediaFromMessage,
+  getBotStatus,
   loadingKeyboard,
   MAX_UPLOAD_BYTES,
 } from '../lib/media.js';
@@ -133,6 +134,16 @@ export default async function (query) {
     return;
   }
 
+  const status = await getBotStatus(query.from.id);
+  if (status.banned) {
+    await api.answerCallbackQuery({
+      callback_query_id: query.id,
+      text: 'You are banned from uploading.',
+      show_alert: true,
+    });
+    return;
+  }
+
   const count = await cache.incr(`rl:upload:${query.from.id}`, 1, {
     ttl: RATE_LIMIT_WINDOW_SEC,
   });
@@ -145,6 +156,8 @@ export default async function (query) {
     return;
   }
 
+  const priorityDelay = status.queuePriority === 'low' ? 3 : 0;
+
   await api.answerCallbackQuery({
     callback_query_id: query.id,
     text: 'Queued for upload!',
@@ -156,16 +169,20 @@ export default async function (query) {
     reply_markup: loadingKeyboard('⏳ Queued for upload...'),
   });
 
-  await tasks.enqueue('uploadMedia', {
-    chatId: msg.chat.id,
-    messageId: msg.message_id,
-    userId: query.from.id,
-    username: query.from.username ?? null,
-    firstName: query.from.first_name ?? null,
-    fileId: media.fileId,
-    filename: media.filename,
-    mimeType: media.mimeType,
-    supportsCaption: media.supportsCaption,
-    originalCaption: media.originalCaption,
-  });
+  await tasks.enqueue(
+    'uploadMedia',
+    {
+      chatId: msg.chat.id,
+      messageId: msg.message_id,
+      userId: query.from.id,
+      username: query.from.username ?? null,
+      firstName: query.from.first_name ?? null,
+      fileId: media.fileId,
+      filename: media.filename,
+      mimeType: media.mimeType,
+      supportsCaption: media.supportsCaption,
+      originalCaption: media.originalCaption,
+    },
+    priorityDelay > 0 ? { delay: priorityDelay } : undefined,
+  );
 }

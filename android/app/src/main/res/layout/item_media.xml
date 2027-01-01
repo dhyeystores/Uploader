@@ -3,14 +3,14 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginBottom="12dp"
-    android:background="#1E293B"
+    android:background="#151C2C"
     android:orientation="vertical"
     android:padding="12dp">
 
     <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="180dp"
-        android:background="#0F172A">
+        android:layout_height="200dp"
+        android:background="#020617">
 
         <ImageView
             android:id="@+id/itemPreview"
@@ -25,7 +25,7 @@
             android:layout_height="wrap_content"
             android:layout_gravity="top|end"
             android:layout_margin="8dp"
-            android:background="#CC0F172A"
+            android:background="#CC0B0F19"
             android:paddingHorizontal="8dp"
             android:paddingVertical="4dp"
             android:textColor="#38BDF8"
@@ -34,10 +34,19 @@
     </FrameLayout>
 
     <TextView
+        android:id="@+id/itemUploader"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:textColor="#38BDF8"
+        android:textSize="13sp"
+        android:textStyle="bold" />
+
+    <TextView
         android:id="@+id/itemFilename"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="2dp"
         android:textColor="#F8FAFC"
         android:textSize="15sp"
         android:textStyle="bold" />
@@ -50,16 +59,6 @@
         android:textColor="#94A3B8"
         android:textSize="12sp" />
 
-    <TextView
-        android:id="@+id/itemUrl"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:ellipsize="middle"
-        android:singleLine="true"
-        android:textColor="#64748B"
-        android:textSize="12sp" />
-
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -67,21 +66,47 @@
         android:orientation="horizontal">
 
         <Button
+            android:id="@+id/likeBtn"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="❤️ 0"
+            android:textAllCaps="false"
+            android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/shareWebBtn"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:text="🔗 Share"
+            android:textAllCaps="false"
+            android:textSize="12sp" />
+
+        <Button
             android:id="@+id/downloadBtn"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
             android:layout_weight="1"
             android:text="Download"
             android:textAllCaps="false"
             android:textSize="12sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:orientation="horizontal">
 
         <Button
             android:id="@+id/shareIgBtn"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
             android:layout_weight="1"
-            android:text="Share to IG"
+            android:text="Manual Upload"
             android:textAllCaps="false"
             android:textSize="12sp" />
 
@@ -90,8 +115,8 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="6dp"
-            android:layout_weight="1.15"
-            android:text="Auto-Upload"
+            android:layout_weight="1"
+            android:text="Auto Upload"
             android:textAllCaps="false"
             android:textSize="12sp" />
     </LinearLayout>
