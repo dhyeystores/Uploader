@@ -10,8 +10,5 @@
     "status": "tgcloud status",
     "webhook": "tgcloud webhook",
     "web": "node scripts/local-server.mjs"
-  },
-  "devDependencies": {
-    "@tgcloud/cli": "^0.3.2"
   }
 }
