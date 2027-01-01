@@ -4,6 +4,7 @@ drawable bg_card
 drawable bg_input
 id accessibilityBtn
 id captionInput
+id deleteBtn
 id downloadBtn
 id headerContainer
 id instagramBtn

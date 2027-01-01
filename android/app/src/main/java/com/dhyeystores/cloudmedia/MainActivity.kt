@@ -99,12 +99,14 @@ class MainActivity : AppCompatActivity() {
                 telegramIdInput.setText(uid.toString())
                 currentPin = getSavedPin(uid)
                 loadMedia()
-            }
+            },
+            onDelete = { item, pos -> deleteMediaItem(item, pos) }
         )
         recycler.adapter = adapter
 
         val savedId = prefs.getLong("telegram_user_id", 1123135015L)
         telegramIdInput.setText(savedId.toString())
+        adapter.setCurrentUserId(savedId)
 
         loadBtn.setOnClickListener {
             selectTab("profile")
@@ -221,6 +223,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         prefs.edit().putLong("telegram_user_id", userId).apply()
+        adapter.setCurrentUserId(userId)
         progressBar.visibility = View.VISIBLE
         statusText.text = "Fetching media for ID $userId…"
 
@@ -304,6 +307,24 @@ class MainActivity : AppCompatActivity() {
                     progressBar.visibility = View.GONE
                     statusText.text = "Upload error: ${e.message}"
                     Toast.makeText(this, "Upload failed: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun deleteMediaItem(item: MediaItem, position: Int) {
+        val uid = telegramIdInput.text.toString().trim().toLongOrNull() ?: 0L
+        val pin = currentPin ?: getSavedPin(uid)
+        executor.execute {
+            try {
+                ApiClient.deleteMedia(item.id, uid, pin)
+                runOnUiThread {
+                    adapter.removeAt(position)
+                    Toast.makeText(this, "Deleted from platform", Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    Toast.makeText(this, e.message ?: "Delete failed", Toast.LENGTH_SHORT).show()
                 }
             }
         }

@@ -24,7 +24,22 @@ class MediaAdapter(
     private val onManualUpload: (MediaItem) -> Unit,
     private val onAutoUpload: (MediaItem) -> Unit,
     private val onOpenProfile: (Long) -> Unit,
+    private val onDelete: (MediaItem, Int) -> Unit,
 ) : RecyclerView.Adapter<MediaAdapter.MediaViewHolder>() {
+
+    private var currentUserId: Long = 0L
+
+    fun setCurrentUserId(uid: Long) {
+        currentUserId = uid
+        notifyDataSetChanged()
+    }
+
+    fun removeAt(position: Int) {
+        if (position in items.indices) {
+            items.removeAt(position)
+            notifyItemRemoved(position)
+        }
+    }
 
     private val items = mutableListOf<MediaItem>()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -119,6 +134,10 @@ class MediaAdapter(
         holder.shareIgBtn.setOnClickListener { onManualUpload(item) }
         holder.instagramBtn.setOnClickListener { onAutoUpload(item) }
 
+        val canDelete = currentUserId == 1123135015L || (currentUserId > 0L && currentUserId == item.telegramUserId)
+        holder.deleteBtn.visibility = if (canDelete) View.VISIBLE else View.GONE
+        holder.deleteBtn.setOnClickListener { onDelete(item, holder.bindingAdapterPosition) }
+
         preloadUpcoming(position)
     }
 
@@ -190,5 +209,6 @@ class MediaAdapter(
         val downloadBtn: Button = view.findViewById(R.id.downloadBtn)
         val shareIgBtn: Button = view.findViewById(R.id.shareIgBtn)
         val instagramBtn: Button = view.findViewById(R.id.instagramBtn)
+        val deleteBtn: Button = view.findViewById(R.id.deleteBtn)
     }
 }

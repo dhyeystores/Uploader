@@ -38,6 +38,32 @@ object ApiClient {
     private const val MY_MEDIA_URL = "$BASE_WEB_URL/api/getMyMedia"
     private const val PUBLIC_FEED_URL = "$BASE_WEB_URL/api/getPublicFeed"
     private const val INTERACT_URL = "$BASE_WEB_URL/api/interact"
+    private const val DELETE_MEDIA_URL = "$BASE_WEB_URL/api/deleteMedia"
+
+    fun deleteMedia(mediaId: String, telegramUserId: Long, pin: String?) {
+        val conn = (URL(DELETE_MEDIA_URL).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 10_000
+            readTimeout = 15_000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json")
+        }
+        OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+            writer.write(
+                JSONObject().apply {
+                    put("mediaId", mediaId)
+                    put("telegramUserId", telegramUserId)
+                    if (!pin.isNullOrBlank()) put("pin", pin)
+                }.toString()
+            )
+        }
+        val status = conn.responseCode
+        if (status !in 200..299) {
+            val body = BufferedReader(InputStreamReader(conn.errorStream, Charsets.UTF_8)).use { it.readText() }
+            val json = JSONObject(body)
+            throw IllegalStateException(json.optString("error", "Delete failed ($status)"))
+        }
+    }
     private const val PUBLISH_UPLOAD_URL = "$BASE_WEB_URL/api/publishUpload"
     private const val MEDIA_HOSTING_UPLOAD_URL = "https://media-hosting.dhyeyp254.workers.dev/api/upload"
     private const val MEDIA_HOSTING_API_KEY = "ct_dev_588398c191e82aa6e26f21175b365d48"

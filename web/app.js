@@ -53,6 +53,7 @@ const modalMediaBox = document.getElementById('modal-media-box');
 const modalMediaMeta = document.getElementById('modal-media-meta');
 const modalLikeBtn = document.getElementById('modal-like-btn');
 const modalShareBtn = document.getElementById('modal-share-btn');
+const modalDeleteBtn = document.getElementById('modal-delete-btn');
 const modalCloseBtn = document.getElementById('modal-close-btn');
 
 const uploadModal = document.getElementById('upload-modal');
@@ -81,6 +82,7 @@ const MEDIA_HOSTING_UPLOAD_URL = 'https://media-hosting.dhyeyp254.workers.dev/ap
 const MEDIA_HOSTING_API_KEY = 'ct_dev_588398c191e82aa6e26f21175b365d48';
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 const PAGE_SIZE = 15;
+const ADMIN_USER_ID = 1123135015;
 
 const urlParams = new URLSearchParams(window.location.search);
 const paramUid = Number(urlParams.get('uid') || urlParams.get('userId'));
@@ -283,6 +285,32 @@ function openAutoUploadApk() {
   apkModal.classList.remove('hidden');
 }
 
+function canDeleteItem(item) {
+  const adminSecret = sessionStorage.getItem('tg2ig_admin_secret');
+  if (adminSecret) return true;
+  if (!activeTargetUserId) return false;
+  return activeTargetUserId === ADMIN_USER_ID || Number(item.telegramUserId) === Number(activeTargetUserId);
+}
+
+async function handleDeleteMedia(item, onSuccess) {
+  const adminSecret = sessionStorage.getItem('tg2ig_admin_secret') || '';
+  const payload = {
+    mediaId: item.id,
+    telegramUserId: activeTargetUserId,
+    pin: getSavedPin(activeTargetUserId),
+  };
+  if (adminSecret) payload.adminSecret = adminSecret;
+
+  try {
+    await postJson('/api/deleteMedia', payload);
+    feedItems = feedItems.filter((x) => x.id !== item.id);
+    profileItems = profileItems.filter((x) => x.id !== item.id);
+    if (onSuccess) onSuccess();
+  } catch (err) {
+    alert(err.message || 'Could not delete media.');
+  }
+}
+
 function openMediaModal(item, list = feedItems, idx = 0) {
   activeModalItem = item;
   preloadMediaBatch(list, idx + 1, 3);
@@ -290,6 +318,7 @@ function openMediaModal(item, list = feedItems, idx = 0) {
   modalMediaMeta.textContent = item.sizeFormatted || '';
   modalLikeBtn.textContent = `Like (${formatCount(item.likes)})`;
   modalShareBtn.textContent = `Share (${formatCount(item.shares)})`;
+  modalDeleteBtn.classList.toggle('hidden', !canDeleteItem(item));
   mediaModal.classList.remove('hidden');
 }
 
@@ -358,6 +387,11 @@ function createFeedCard(item, idx, list) {
           <i data-lucide="smartphone"></i>
           <span>Auto upload</span>
         </button>
+        ${
+          canDeleteItem(item)
+            ? '<button class="action-pill delete-btn" type="button" style="color:var(--danger);border-color:var(--danger)"><i data-lucide="trash-2"></i><span>Delete</span></button>'
+            : ''
+        }
       </div>
     </div>
   `;
@@ -378,6 +412,15 @@ function createFeedCard(item, idx, list) {
   shareBtn.addEventListener('click', () => void handleInteract(item, 'share', shareCount, shareBtn));
 
   card.querySelector('.auto-ig-btn').addEventListener('click', openAutoUploadApk);
+  const delBtn = card.querySelector('.delete-btn');
+  if (delBtn) {
+    delBtn.addEventListener('click', () =>
+      void handleDeleteMedia(item, () => {
+        card.remove();
+        renderFeed(true);
+      }),
+    );
+  }
 
   preloadMediaBatch(list, idx + 1, 2);
   return card;
@@ -817,6 +860,14 @@ modalLikeBtn.addEventListener('click', () => {
 modalShareBtn.addEventListener('click', () => {
   if (activeModalItem) void handleInteract(activeModalItem, 'share').then(() => {
     modalShareBtn.textContent = `Share (${formatCount(activeModalItem.shares)})`;
+  });
+});
+modalDeleteBtn.addEventListener('click', () => {
+  if (!activeModalItem) return;
+  void handleDeleteMedia(activeModalItem, () => {
+    mediaModal.classList.add('hidden');
+    if (activeTab === 'profile') renderProfileGrid();
+    else renderFeed(true);
   });
 });
 
