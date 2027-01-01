@@ -1,5 +1,7 @@
+const mainHeader = document.getElementById('main-header');
 const tabFeedBtn = document.getElementById('tab-feed-btn');
 const tabProfileBtn = document.getElementById('tab-profile-btn');
+const openUploadBtn = document.getElementById('open-upload-btn');
 const feedView = document.getElementById('feed-view');
 const profileView = document.getElementById('profile-view');
 const userSubtitle = document.getElementById('user-subtitle');
@@ -36,6 +38,22 @@ const modalMediaMeta = document.getElementById('modal-media-meta');
 const modalLikeBtn = document.getElementById('modal-like-btn');
 const modalShareBtn = document.getElementById('modal-share-btn');
 const modalCloseBtn = document.getElementById('modal-close-btn');
+
+const uploadModal = document.getElementById('upload-modal');
+const uploadUidInput = document.getElementById('upload-uid-input');
+const uploadFileInput = document.getElementById('upload-file-input');
+const uploadProgressWrap = document.getElementById('upload-progress-wrap');
+const uploadProgress = document.getElementById('upload-progress');
+const uploadProgressLabel = document.getElementById('upload-progress-label');
+const uploadError = document.getElementById('upload-error');
+const uploadSubmitBtn = document.getElementById('upload-submit-btn');
+const uploadCancelBtn = document.getElementById('upload-cancel-btn');
+
+const MEDIA_HOSTING_UPLOAD_URL = 'https://media-hosting.dhyeyp254.workers.dev/api/upload';
+const MEDIA_HOSTING_API_KEY = 'ct_dev_588398c191e82aa6e26f21175b365d48';
+const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
+const preloadedUrls = new Set();
+let lastScrollY = window.scrollY;
 
 const STORAGE_ID_KEY = 'cloud_media_target_id';
 const STORAGE_PIN_PREFIX = 'cloud_media_pin_session_';
@@ -164,8 +182,50 @@ async function handleInteract(item, type, btnEl) {
   }
 }
 
-function openMediaModal(item) {
+function preloadMediaBatch(items, startIndex = 0, count = 4) {
+  for (let i = startIndex; i < Math.min(items.length, startIndex + count); i++) {
+    const item = items[i];
+    if (!item?.url || preloadedUrls.has(item.url)) continue;
+    preloadedUrls.add(item.url);
+    const mime = (item.mimeType || '').toLowerCase();
+    if (mime.startsWith('image/')) {
+      const img = new Image();
+      img.src = item.url;
+    } else if (mime.startsWith('video/')) {
+      fetch(item.url, { mode: 'no-cors' }).catch(() => {});
+    }
+  }
+}
+
+function isAnyModalOpen() {
+  return (
+    !pinModal.classList.contains('hidden') ||
+    !mediaModal.classList.contains('hidden') ||
+    !uploadModal.classList.contains('hidden')
+  );
+}
+
+window.addEventListener(
+  'scroll',
+  () => {
+    if (isAnyModalOpen()) {
+      mainHeader.classList.remove('header-hidden');
+      return;
+    }
+    const y = window.scrollY;
+    if (y > lastScrollY && y > 64) {
+      mainHeader.classList.add('header-hidden');
+    } else if (y < lastScrollY) {
+      mainHeader.classList.remove('header-hidden');
+    }
+    lastScrollY = Math.max(0, y);
+  },
+  { passive: true },
+);
+
+function openMediaModal(item, list = feedItems, idx = 0) {
   activeModalItem = item;
+  preloadMediaBatch(list, idx + 1, 3);
   modalMediaBox.innerHTML = renderMediaElement(item);
   modalMediaTitle.textContent = item.filename;
   modalMediaMeta.textContent = `${item.sizeFormatted || ''} • ${item.mimeType || ''}`;
@@ -222,8 +282,12 @@ function renderFeed() {
     .join('');
 
   for (const el of feedGrid.querySelectorAll('.preview')) {
-    el.addEventListener('click', () => openMediaModal(filtered[Number(el.dataset.idx)]));
+    el.addEventListener('click', () => {
+      const i = Number(el.dataset.idx);
+      openMediaModal(filtered[i], filtered, i);
+    });
   }
+  preloadMediaBatch(filtered, 0, 5);
   for (const el of feedGrid.querySelectorAll('.uploader-link')) {
     el.addEventListener('click', () => {
       activeTargetUserId = Number(el.dataset.uid);
@@ -274,8 +338,12 @@ function renderProfileGrid() {
     .join('');
 
   for (const tile of profileGrid.querySelectorAll('.ig-tile')) {
-    tile.addEventListener('click', () => openMediaModal(profileItems[Number(tile.dataset.idx)]));
+    tile.addEventListener('click', () => {
+      const i = Number(tile.dataset.idx);
+      openMediaModal(profileItems[i], profileItems, i);
+    });
   }
+  preloadMediaBatch(profileItems, 0, 6);
 }
 
 async function loadProfile() {
@@ -391,6 +459,97 @@ modalLikeBtn.addEventListener('click', () => {
 });
 modalShareBtn.addEventListener('click', () => {
   if (activeModalItem) void handleInteract(activeModalItem, 'share', modalShareBtn);
+});
+
+openUploadBtn.addEventListener('click', () => {
+  mainHeader.classList.remove('header-hidden');
+  uploadUidInput.value = activeTargetUserId ? String(activeTargetUserId) : '';
+  uploadFileInput.value = '';
+  uploadError.classList.add('hidden');
+  uploadProgressWrap.classList.add('hidden');
+  uploadProgress.value = 0;
+  uploadProgressLabel.textContent = '0%';
+  uploadModal.classList.remove('hidden');
+});
+
+uploadCancelBtn.addEventListener('click', () => uploadModal.classList.add('hidden'));
+
+uploadSubmitBtn.addEventListener('click', async () => {
+  uploadError.classList.add('hidden');
+  const uid = Number(uploadUidInput.value.trim());
+  const file = uploadFileInput.files?.[0];
+  if (!Number.isSafeInteger(uid) || uid <= 0) {
+    uploadError.textContent = 'Enter a valid Telegram User ID.';
+    uploadError.classList.remove('hidden');
+    return;
+  }
+  if (!file) {
+    uploadError.textContent = 'Please select an image or video file.';
+    uploadError.classList.remove('hidden');
+    return;
+  }
+  if (file.size > MAX_UPLOAD_BYTES) {
+    uploadError.textContent = 'File exceeds 20 MB limit.';
+    uploadError.classList.remove('hidden');
+    return;
+  }
+
+  uploadSubmitBtn.disabled = true;
+  uploadProgressWrap.classList.remove('hidden');
+  uploadProgress.value = 0;
+  uploadProgressLabel.textContent = '0% • Uploading…';
+
+  try {
+    const uploaded = await new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', MEDIA_HOSTING_UPLOAD_URL);
+      xhr.setRequestHeader('X-API-Key', MEDIA_HOSTING_API_KEY);
+      xhr.upload.onprogress = (ev) => {
+        if (ev.lengthComputable) {
+          const pct = Math.round((ev.loaded / ev.total) * 100);
+          uploadProgress.value = pct;
+          uploadProgressLabel.textContent = `${pct}% • Uploading…`;
+        }
+      };
+      xhr.onload = () => {
+        try {
+          const json = JSON.parse(xhr.responseText || '{}');
+          if (xhr.status >= 200 && xhr.status < 300 && json.success && json.url) {
+            resolve(json);
+          } else {
+            reject(new Error(json.error || `Upload failed (${xhr.status})`));
+          }
+        } catch {
+          reject(new Error('Invalid server response'));
+        }
+      };
+      xhr.onerror = () => reject(new Error('Network error during upload'));
+      const form = new FormData();
+      form.append('file', file, file.name);
+      xhr.send(form);
+    });
+
+    uploadProgress.value = 100;
+    uploadProgressLabel.textContent = '100% • Publishing to Public Feed…';
+    await postJson('/api/publishUpload', {
+      telegramUserId: uid,
+      url: uploaded.url,
+      filename: uploaded.filename || file.name,
+      sizeFormatted: uploaded.size_formatted || '',
+      mimeType: uploaded.mime_type || file.type || 'application/octet-stream',
+    });
+
+    activeTargetUserId = uid;
+    localStorage.setItem(STORAGE_ID_KEY, String(uid));
+    uploadModal.classList.add('hidden');
+    switchTab('feed');
+    await loadPublicFeed();
+  } catch (err) {
+    uploadError.textContent = err.message || 'Upload failed.';
+    uploadError.classList.remove('hidden');
+  } finally {
+    uploadSubmitBtn.disabled = false;
+  }
 });
 
 if (window.Telegram?.WebApp) {

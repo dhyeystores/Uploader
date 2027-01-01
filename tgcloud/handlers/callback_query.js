@@ -62,19 +62,29 @@ async function handleApproval(query, action, reqId) {
   });
 
   const initialText = formatProgressBar(0, req.lastMessageId, 0, false);
+  const editId = reqId;
+  await kv.set(`editjob:${editId}`, { requesterId: req.requesterId, stopped: false }, { ttl: 3600 });
+
   const userProgress = await api.sendMessage({
     chat_id: req.requesterChatId,
     text: initialText,
     parse_mode: 'HTML',
+    reply_markup: {
+      inline_keyboard: [[{ text: '🛑 Stop Editing', callback_data: `stop_edit:${editId}` }]],
+    },
   }).catch(() => null);
 
   const logProgress = await api.sendMessage({
     chat_id: LOG_CHANNEL_ID,
     text: `👤 ${escapeHtml(req.requesterName)} (<code>${req.chatId}</code>)\n${initialText}`,
     parse_mode: 'HTML',
+    reply_markup: {
+      inline_keyboard: [[{ text: '🛑 Stop Editing', callback_data: `stop_edit:${editId}` }]],
+    },
   }).catch(() => null);
 
   await tasks.enqueue('batchEdit', {
+    editId,
     chatId: req.chatId,
     requesterChatId: req.requesterChatId,
     requesterName: req.requesterName,
@@ -84,6 +94,29 @@ async function handleApproval(query, action, reqId) {
     lastMessageId: req.lastMessageId,
     editedCount: 0,
   });
+}
+
+async function handleStopEdit(query, editId) {
+  const jobKey = `editjob:${editId}`;
+  const job = await kv.get(jobKey);
+  if (!job) {
+    await api.answerCallbackQuery({
+      callback_query_id: query.id,
+      text: 'This batch edit has already finished or expired.',
+      show_alert: true,
+    });
+    return;
+  }
+  if (query.from.id !== job.requesterId && query.from.id !== ADMIN_USER_ID) {
+    await api.answerCallbackQuery({
+      callback_query_id: query.id,
+      text: 'Only the requester or admin can stop this job.',
+      show_alert: true,
+    });
+    return;
+  }
+  await kv.set(jobKey, { ...job, stopped: true }, { ttl: 3600 });
+  await api.answerCallbackQuery({ callback_query_id: query.id, text: 'Stopping batch edit…' });
 }
 
 export default async function (query) {
@@ -96,6 +129,11 @@ export default async function (query) {
 
   if (data.startsWith('reject_edit:')) {
     await handleApproval(query, 'reject', data.slice('reject_edit:'.length));
+    return;
+  }
+
+  if (data.startsWith('stop_edit:')) {
+    await handleStopEdit(query, data.slice('stop_edit:'.length));
     return;
   }
 

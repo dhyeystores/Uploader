@@ -240,24 +240,15 @@ export async function handleMediaUpdate(message, isChannelPost) {
           chat_id: message.chat.id,
           text: '🔓 Your web PIN has been removed.',
         });
-      } else if (
-        message.text.startsWith('/start') ||
-        message.text.startsWith('/help') ||
-        message.text.startsWith('/my') ||
-        message.text.startsWith('/media')
-      ) {
+      } else if (message.text.startsWith('/start')) {
         await api.sendMessage({
           chat_id: message.chat.id,
           parse_mode: 'HTML',
           text: [
             '<b>Media Cloud Bot</b>',
+            `🆔 Your User ID: <code>${userId}</code>`,
             '',
-            'Send any photo, video, GIF, document, audio, voice, or sticker (under 20 MB).',
-            "I'll attach a <b>☁️ Upload to Cloud</b> button to the media.",
-            '',
-            '• Click <b>☁️ Upload to Cloud</b> to queue & upload it.',
-            '• Use <code>/editall</code> to request admin approval to add buttons to all previous media.',
-            '• Use <code>/setpin 1234</code> / <code>/removepin</code> to protect your web gallery.',
+            'Send any photo, video, GIF, document, audio, voice, or sticker (under 20 MB) to upload it to the Public Feed &amp; your Profile.',
           ].join('\n'),
           reply_markup: {
             inline_keyboard: [
@@ -265,6 +256,20 @@ export async function handleMediaUpdate(message, isChannelPost) {
               [{ text: '👤 My Profile (Auto-Connected)', url: userWebUrl(userId) }],
             ],
           },
+        });
+      } else if (message.text.startsWith('/help')) {
+        await api.sendMessage({
+          chat_id: message.chat.id,
+          parse_mode: 'HTML',
+          text: [
+            '<b>Help &amp; Commands</b>',
+            '',
+            '• Send any media (&lt; 20 MB) and tap <b>☁️ Upload to Cloud</b>.',
+            '• <code>/start</code> — Show your Telegram ID &amp; web links.',
+            '• <code>/editall</code> — Request admin approval to add buttons to all previous media.',
+            '• <code>/setpin 1234</code> — Set a 4–8 digit PIN for your web/app profile (asked once every 7 days).',
+            '• <code>/removepin</code> — Remove your profile PIN.',
+          ].join('\n'),
         });
       }
     }

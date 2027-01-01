@@ -8,13 +8,15 @@ id itemFilename
 id itemMeta
 id itemPreview
 id itemTypeBadge
-id itemUrl
+id itemUploader
+id likeBtn
 id loadBtn
 id mediaRecycler
 id myMediaTabBtn
 id progressBar
 id publicFeedTabBtn
 id shareIgBtn
+id shareWebBtn
 id statusText
 id telegramIdInput
 layout activity_main

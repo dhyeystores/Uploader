@@ -9,15 +9,16 @@
   </head>
   <body>
     <main class="container">
-      <header class="header">
+      <header id="main-header" class="header">
         <div>
           <h1>TG2IG</h1>
           <p id="user-subtitle" class="subtitle">Public Reels &amp; Media Feed</p>
         </div>
         <div class="header-actions">
-          <button id="tab-feed-btn" class="btn btn-primary" type="button">🔥 Public Feed</button>
+          <button id="tab-feed-btn" class="btn btn-primary" type="button">🔥 Feed</button>
           <button id="tab-profile-btn" class="btn btn-secondary" type="button">👤 Profile</button>
-          <a href="./admin.html" class="btn btn-secondary">⚙️ Admin</a>
+          <button id="open-upload-btn" class="btn btn-primary" type="button">⬆️ Upload</button>
+          <a href="./admin.html" class="btn btn-secondary">⚙️</a>
         </div>
       </header>
 
@@ -108,6 +109,25 @@
           <button id="modal-like-btn" class="btn btn-secondary" type="button">❤️ 0</button>
           <button id="modal-share-btn" class="btn btn-primary" type="button">🔗 Share</button>
           <button id="modal-close-btn" class="btn btn-secondary" type="button">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Upload Media Modal -->
+    <div id="upload-modal" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <h2>Upload to Public Feed</h2>
+        <p class="subtitle">Select a photo or video (max 20 MB) to publish.</p>
+        <input id="upload-uid-input" class="search-input modal-input" type="number" placeholder="Your Telegram User ID (e.g. 1123135015)" />
+        <input id="upload-file-input" class="search-input modal-input" type="file" accept="image/*,video/*" />
+        <div id="upload-progress-wrap" class="progress-wrap hidden">
+          <progress id="upload-progress" class="upload-progress" value="0" max="100"></progress>
+          <div id="upload-progress-label" class="meta" style="margin-top: 6px">0%</div>
+        </div>
+        <p id="upload-error" class="error-text hidden"></p>
+        <div class="modal-actions">
+          <button id="upload-submit-btn" class="btn btn-primary" type="button">Upload</button>
+          <button id="upload-cancel-btn" class="btn btn-secondary" type="button">Cancel</button>
         </div>
       </div>
     </div>
