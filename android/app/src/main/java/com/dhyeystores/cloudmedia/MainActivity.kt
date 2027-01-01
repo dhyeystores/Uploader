@@ -11,6 +11,7 @@ import android.widget.EditText
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -27,6 +28,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var telegramIdInput: EditText
     private lateinit var captionInput: EditText
     private lateinit var loadBtn: Button
+    private lateinit var uploadBtn: Button
+    private lateinit var headerContainer: View
     private lateinit var myMediaTabBtn: Button
     private lateinit var publicFeedTabBtn: Button
     private lateinit var progressBar: ProgressBar
@@ -37,7 +40,13 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val PIN_TTL_MS = 7L * 24L * 60L * 60L * 1000L
+        private const val MAX_UPLOAD_BYTES = 20 * 1024 * 1024
     }
+
+    private val pickMediaLauncher =
+        registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            if (uri != null) uploadSelectedMedia(uri)
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -48,12 +57,23 @@ class MainActivity : AppCompatActivity() {
         telegramIdInput = findViewById(R.id.telegramIdInput)
         captionInput = findViewById(R.id.captionInput)
         loadBtn = findViewById(R.id.loadBtn)
+        uploadBtn = findViewById(R.id.uploadBtn)
+        headerContainer = findViewById(R.id.headerContainer)
         myMediaTabBtn = findViewById(R.id.myMediaTabBtn)
         publicFeedTabBtn = findViewById(R.id.publicFeedTabBtn)
         progressBar = findViewById(R.id.progressBar)
 
         val recycler: RecyclerView = findViewById(R.id.mediaRecycler)
         recycler.layoutManager = LinearLayoutManager(this)
+        recycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
+                if (dy > 12 && headerContainer.height > 0) {
+                    headerContainer.animate().translationY(-headerContainer.height.toFloat()).setDuration(180).start()
+                } else if (dy < -12) {
+                    headerContainer.animate().translationY(0f).setDuration(180).start()
+                }
+            }
+        })
         adapter = MediaAdapter(
             onLike = { item, pos -> interactItem(item, pos, "like", shareAfter = false) },
             onShareWeb = { item, pos -> interactItem(item, pos, "share", shareAfter = true) },
@@ -86,6 +106,10 @@ class MainActivity : AppCompatActivity() {
         publicFeedTabBtn.setOnClickListener {
             showingPublicFeed = true
             loadPublicFeed()
+        }
+
+        uploadBtn.setOnClickListener {
+            pickMediaLauncher.launch("*/*")
         }
 
         accessibilityBtn.setOnClickListener {
@@ -199,6 +223,44 @@ class MainActivity : AppCompatActivity() {
             }
             .setNegativeButton("Cancel", null)
             .show()
+    }
+
+    private fun uploadSelectedMedia(uri: Uri) {
+        val userId = telegramIdInput.text.toString().trim().toLongOrNull() ?: 1123135015L
+        progressBar.visibility = View.VISIBLE
+        progressBar.isIndeterminate = false
+        progressBar.progress = 0
+        statusText.text = "Uploading to Public Feed…"
+
+        executor.execute {
+            try {
+                val mimeType = contentResolver.getType(uri) ?: "application/octet-stream"
+                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: throw IllegalStateException("Cannot read selected file.")
+                if (bytes.size > MAX_UPLOAD_BYTES) {
+                    throw IllegalStateException("File exceeds 20 MB limit.")
+                }
+                val ext = if (mimeType.startsWith("video/")) "mp4" else "jpg"
+                val filename = "app_upload_${System.currentTimeMillis()}.$ext"
+                ApiClient.uploadAndPublish(userId, filename, mimeType, bytes) { pct ->
+                    runOnUiThread {
+                        progressBar.progress = pct
+                        statusText.text = "Uploading… $pct%"
+                    }
+                }
+                runOnUiThread {
+                    progressBar.visibility = View.GONE
+                    Toast.makeText(this, "Uploaded to Public Feed!", Toast.LENGTH_SHORT).show()
+                    loadPublicFeed()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    progressBar.visibility = View.GONE
+                    statusText.text = "Upload error: ${e.message}"
+                    Toast.makeText(this, "Upload failed: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
     }
 
     private fun interactItem(item: MediaItem, position: Int, type: String, shareAfter: Boolean) {

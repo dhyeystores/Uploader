@@ -38,6 +38,77 @@ object ApiClient {
     private const val MY_MEDIA_URL = "$BASE_WEB_URL/api/getMyMedia"
     private const val PUBLIC_FEED_URL = "$BASE_WEB_URL/api/getPublicFeed"
     private const val INTERACT_URL = "$BASE_WEB_URL/api/interact"
+    private const val PUBLISH_UPLOAD_URL = "$BASE_WEB_URL/api/publishUpload"
+    private const val MEDIA_HOSTING_UPLOAD_URL = "https://media-hosting.dhyeyp254.workers.dev/api/upload"
+    private const val MEDIA_HOSTING_API_KEY = "ct_dev_588398c191e82aa6e26f21175b365d48"
+
+    fun uploadAndPublish(
+        telegramUserId: Long,
+        filename: String,
+        mimeType: String,
+        bytes: ByteArray,
+        onProgress: (Int) -> Unit,
+    ) {
+        val boundary = "----CloudMedia${System.currentTimeMillis()}"
+        val conn = (URL(MEDIA_HOSTING_UPLOAD_URL).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 20_000
+            readTimeout = 60_000
+            doOutput = true
+            setChunkedStreamingMode(16 * 1024)
+            setRequestProperty("X-API-Key", MEDIA_HOSTING_API_KEY)
+            setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+        }
+
+        val header = "--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"$filename\"\r\nContent-Type: $mimeType\r\n\r\n".toByteArray(Charsets.UTF_8)
+        val footer = "\r\n--$boundary--\r\n".toByteArray(Charsets.UTF_8)
+
+        conn.outputStream.use { out ->
+            out.write(header)
+            var offset = 0
+            val chunk = 16 * 1024
+            while (offset < bytes.size) {
+                val len = minOf(chunk, bytes.size - offset)
+                out.write(bytes, offset, len)
+                offset += len
+                val pct = ((offset.toDouble() / bytes.size.coerceAtLeast(1)) * 90).toInt()
+                onProgress(pct)
+            }
+            out.write(footer)
+        }
+
+        val status = conn.responseCode
+        val stream = if (status in 200..299) conn.inputStream else conn.errorStream
+        val upBody = BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
+        val upJson = JSONObject(upBody)
+        if (status !in 200..299 || !upJson.optBoolean("success", false)) {
+            throw IllegalStateException(upJson.optString("error", "Upload failed ($status)"))
+        }
+        onProgress(95)
+
+        val pubConn = (URL(PUBLISH_UPLOAD_URL).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 15_000
+            readTimeout = 20_000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json")
+        }
+        OutputStreamWriter(pubConn.outputStream, Charsets.UTF_8).use { writer ->
+            writer.write(
+                JSONObject().apply {
+                    put("telegramUserId", telegramUserId)
+                    put("url", upJson.getString("url"))
+                    put("filename", upJson.optString("filename", filename))
+                    put("sizeFormatted", upJson.optString("size_formatted", ""))
+                    put("mimeType", upJson.optString("mime_type", mimeType))
+                }.toString()
+            )
+        }
+        if (pubConn.responseCode !in 200..299) {
+            throw IllegalStateException("Publish failed (${pubConn.responseCode})")
+        }
+        onProgress(100)
+    }
 
     fun fetchPublicFeed(limit: Int = 60): List<MediaItem> {
         val conn = (URL(PUBLIC_FEED_URL).openConnection() as HttpURLConnection).apply {

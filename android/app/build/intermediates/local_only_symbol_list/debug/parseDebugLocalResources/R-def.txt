@@ -1,8 +1,11 @@
 R_DEF: Internal format may change without notice
 local
+drawable bg_card
+drawable bg_input
 id accessibilityBtn
 id captionInput
 id downloadBtn
+id headerContainer
 id instagramBtn
 id itemFilename
 id itemMeta
@@ -19,6 +22,7 @@ id shareIgBtn
 id shareWebBtn
 id statusText
 id telegramIdInput
+id uploadBtn
 layout activity_main
 layout item_media
 string accessibility_service_description

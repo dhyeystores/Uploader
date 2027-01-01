@@ -113,6 +113,21 @@ class MediaAdapter(
         holder.downloadBtn.setOnClickListener { onDownload(item) }
         holder.shareIgBtn.setOnClickListener { onManualUpload(item) }
         holder.instagramBtn.setOnClickListener { onAutoUpload(item) }
+
+        preloadUpcoming(position)
+    }
+
+    private fun preloadUpcoming(position: Int) {
+        for (i in (position + 1)..minOf(items.size - 1, position + 3)) {
+            val next = items[i]
+            if (next.mimeType.startsWith("image/") && bitmapCache.get(next.url) == null) {
+                imageExecutor.execute {
+                    if (bitmapCache.get(next.url) == null) {
+                        loadImageThumbnail(next.url)?.let { bitmapCache.put(next.url, it) }
+                    }
+                }
+            }
+        }
     }
 
     override fun getItemCount(): Int = items.size
