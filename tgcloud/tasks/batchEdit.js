@@ -1,49 +1,81 @@
 import { api, tasks } from 'sdk';
-import { uploadKeyboard } from '../lib/media.js';
+import { LOG_CHANNEL_ID } from '../lib/config.js';
+import { formatProgressBar } from '../lib/logger.js';
+import { escapeHtml, extractMediaFromMessage, uploadKeyboard } from '../lib/media.js';
 
-const BATCH_SIZE = 20;
+// 10 edits per run with 3s delay => ~20 edits/min (safely under Telegram group/channel limits)
+const BATCH_SIZE = 10;
+const BATCH_DELAY_SEC = 3;
+
+async function updateProgress(input, processed, edited, done) {
+  const barText = formatProgressBar(processed, input.lastMessageId, edited, done);
+
+  if (input.requesterChatId && input.requesterMsgId) {
+    await api.editMessageText({
+      chat_id: input.requesterChatId,
+      message_id: input.requesterMsgId,
+      text: barText,
+      parse_mode: 'HTML',
+    }).catch(() => {});
+  }
+
+  if (input.logMsgId) {
+    await api.editMessageText({
+      chat_id: LOG_CHANNEL_ID,
+      message_id: input.logMsgId,
+      text: `👤 ${escapeHtml(input.requesterName || 'User')} (<code>${input.chatId}</code>)\n${barText}`,
+      parse_mode: 'HTML',
+    }).catch(() => {});
+  }
+}
 
 export default async function (input, ctx) {
-  const { chatId, notifyChatId, cursor = 1, lastMessageId, editedCount = 0 } = input;
+  const { chatId, cursor = 1, lastMessageId, editedCount = 0 } = input;
   let current = cursor;
   let edited = editedCount;
   const end = Math.min(lastMessageId, cursor + BATCH_SIZE - 1);
 
   while (current <= end) {
     try {
-      await api.editMessageReplyMarkup({
+      const result = await api.editMessageReplyMarkup({
         chat_id: chatId,
         message_id: current,
         reply_markup: uploadKeyboard(),
       });
-      edited++;
+      if (result && typeof result === 'object' && !extractMediaFromMessage(result)) {
+        // Not a media/file message -> immediately strip the button
+        await api.editMessageReplyMarkup({
+          chat_id: chatId,
+          message_id: current,
+          reply_markup: { inline_keyboard: [] },
+        }).catch(() => {});
+      } else {
+        edited++;
+      }
     } catch (e) {
       if (e.code === 429 && e.parameters?.retry_after) {
+        await updateProgress(input, current - 1, edited, false);
         await tasks.enqueue(
           ctx.task?.name || 'batchEdit',
-          { chatId, notifyChatId, cursor: current, lastMessageId, editedCount: edited },
+          { ...input, cursor: current, editedCount: edited },
           { delay: e.parameters.retry_after + 1 },
         );
         return;
       }
-      // 400 (message not found / not editable / no media) -> skip cleanly
+      // 400 (message missing / not editable / no media) -> skip
     }
     current++;
   }
 
-  if (current <= lastMessageId) {
+  const processed = current - 1;
+  const isDone = current > lastMessageId;
+  await updateProgress(input, processed, edited, isDone);
+
+  if (!isDone) {
     await tasks.enqueue(
       ctx.task?.name || 'batchEdit',
-      { chatId, notifyChatId, cursor: current, lastMessageId, editedCount: edited },
-      { delay: 1 },
+      { ...input, cursor: current, editedCount: edited },
+      { delay: BATCH_DELAY_SEC },
     );
-    return;
-  }
-
-  if (notifyChatId) {
-    await api.sendMessage({
-      chat_id: notifyChatId,
-      text: `✅ Finished scanning messages 1–${lastMessageId}. Added buttons to ${edited} message(s).`,
-    }).catch(() => {});
   }
 }

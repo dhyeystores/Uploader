@@ -27,10 +27,17 @@ class MainActivity : AppCompatActivity() {
     private lateinit var telegramIdInput: EditText
     private lateinit var captionInput: EditText
     private lateinit var loadBtn: Button
+    private lateinit var myMediaTabBtn: Button
+    private lateinit var publicFeedTabBtn: Button
     private lateinit var progressBar: ProgressBar
     private lateinit var adapter: MediaAdapter
 
     private var currentPin: String? = null
+    private var showingPublicFeed = false
+
+    companion object {
+        private const val PIN_TTL_MS = 7L * 24L * 60L * 60L * 1000L
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,6 +48,8 @@ class MainActivity : AppCompatActivity() {
         telegramIdInput = findViewById(R.id.telegramIdInput)
         captionInput = findViewById(R.id.captionInput)
         loadBtn = findViewById(R.id.loadBtn)
+        myMediaTabBtn = findViewById(R.id.myMediaTabBtn)
+        publicFeedTabBtn = findViewById(R.id.publicFeedTabBtn)
         progressBar = findViewById(R.id.progressBar)
 
         val recycler: RecyclerView = findViewById(R.id.mediaRecycler)
@@ -56,8 +65,19 @@ class MainActivity : AppCompatActivity() {
         telegramIdInput.setText(savedId.toString())
 
         loadBtn.setOnClickListener {
-            currentPin = null
+            showingPublicFeed = false
+            currentPin = getSavedPin(telegramIdInput.text.toString().trim().toLongOrNull() ?: 0L)
             loadMedia()
+        }
+
+        myMediaTabBtn.setOnClickListener {
+            showingPublicFeed = false
+            loadMedia()
+        }
+
+        publicFeedTabBtn.setOnClickListener {
+            showingPublicFeed = true
+            loadPublicFeed()
         }
 
         accessibilityBtn.setOnClickListener {
@@ -73,6 +93,48 @@ class MainActivity : AppCompatActivity() {
         accessibilityBtn.text = if (enabled) "Accessibility: ON" else "Enable Accessibility"
     }
 
+    private fun getSavedPin(userId: Long): String? {
+        if (userId <= 0L) return null
+        val pin = prefs.getString("pin_$userId", null) ?: return null
+        val savedAt = prefs.getLong("pin_at_$userId", 0L)
+        if (System.currentTimeMillis() - savedAt < PIN_TTL_MS) {
+            return pin
+        }
+        prefs.edit().remove("pin_$userId").remove("pin_at_$userId").apply()
+        return null
+    }
+
+    private fun savePinSession(userId: Long, pin: String) {
+        prefs.edit()
+            .putString("pin_$userId", pin)
+            .putLong("pin_at_$userId", System.currentTimeMillis())
+            .apply()
+    }
+
+    private fun clearPinSession(userId: Long) {
+        prefs.edit().remove("pin_$userId").remove("pin_at_$userId").apply()
+    }
+
+    private fun loadPublicFeed() {
+        progressBar.visibility = View.VISIBLE
+        statusText.text = "Loading Public Common Feed…"
+        executor.execute {
+            try {
+                val items = ApiClient.fetchPublicFeed()
+                runOnUiThread {
+                    progressBar.visibility = View.GONE
+                    statusText.text = "Public Feed • ${items.size} item(s)"
+                    adapter.submitList(items)
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    progressBar.visibility = View.GONE
+                    statusText.text = "Error: ${e.message}"
+                }
+            }
+        }
+    }
+
     private fun loadMedia() {
         val userId = telegramIdInput.text.toString().trim().toLongOrNull()
         if (userId == null || userId <= 0L) {
@@ -84,16 +146,21 @@ class MainActivity : AppCompatActivity() {
         progressBar.visibility = View.VISIBLE
         statusText.text = "Fetching media for ID $userId…"
 
-        val pinToUse = currentPin
+        val pinToUse = currentPin ?: getSavedPin(userId)
         executor.execute {
             try {
                 val res = ApiClient.fetchMedia(userId, pinToUse)
+                if (res.hasPin && !pinToUse.isNullOrBlank()) {
+                    savePinSession(userId, pinToUse)
+                }
                 runOnUiThread {
                     progressBar.visibility = View.GONE
                     statusText.text = "ID ${res.targetUserId} • ${res.items.size} file(s)"
                     adapter.submitList(res.items)
                 }
             } catch (e: PinRequiredException) {
+                clearPinSession(userId)
+                currentPin = null
                 runOnUiThread {
                     progressBar.visibility = View.GONE
                     statusText.text = "ID $userId is PIN protected"

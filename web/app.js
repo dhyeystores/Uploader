@@ -19,6 +19,8 @@ const pinCancelBtn = document.getElementById('pin-cancel-btn');
 
 const STORAGE_ID_KEY = 'cloud_media_target_id';
 const STORAGE_CACHE_PREFIX = 'cloud_media_cache_';
+const STORAGE_PIN_PREFIX = 'cloud_media_pin_session_';
+const PIN_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 const DEMO_ITEMS = [
   {
@@ -200,21 +202,59 @@ function writeLocalCache(userId, items) {
   }
 }
 
+function getSavedPin(userId) {
+  if (enteredPinsByUser.has(userId)) return enteredPinsByUser.get(userId);
+  try {
+    const raw = localStorage.getItem(`${STORAGE_PIN_PREFIX}${userId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed?.pin && Date.now() - Number(parsed.verifiedAt || 0) < PIN_SESSION_TTL_MS) {
+      enteredPinsByUser.set(userId, parsed.pin);
+      return parsed.pin;
+    }
+    localStorage.removeItem(`${STORAGE_PIN_PREFIX}${userId}`);
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+function savePinSession(userId, pin) {
+  enteredPinsByUser.set(userId, pin);
+  try {
+    localStorage.setItem(
+      `${STORAGE_PIN_PREFIX}${userId}`,
+      JSON.stringify({ pin, verifiedAt: Date.now() }),
+    );
+  } catch {
+    // ignore
+  }
+}
+
+function clearPinSession(userId) {
+  enteredPinsByUser.delete(userId);
+  try {
+    localStorage.removeItem(`${STORAGE_PIN_PREFIX}${userId}`);
+  } catch {
+    // ignore
+  }
+}
+
 async function loadMedia() {
   hideStatus();
   const cached = activeTargetUserId ? readLocalCache(activeTargetUserId) : null;
   if (Array.isArray(cached) && !currentHasPin) {
     allItems = cached;
     applyFilter();
-    showStatus('Showing locally stored URLs • Syncing with Telegram DB…');
+    showStatus('Showing locally stored URLs • Syncing with MongoDB…');
   } else {
-    showStatus('Fetching uploaded media from Telegram DB…');
+    showStatus('Fetching uploaded media…');
   }
 
   const payload = {};
   if (activeTargetUserId) {
     payload.telegramUserId = activeTargetUserId;
-    const cachedPin = enteredPinsByUser.get(activeTargetUserId);
+    const cachedPin = getSavedPin(activeTargetUserId);
     if (cachedPin) payload.pin = cachedPin;
   }
 
@@ -236,6 +276,10 @@ async function loadMedia() {
     updatePinButtons(Boolean(result?.hasPin));
 
     allItems = Array.isArray(result?.items) ? result.items : [];
+    const activePin = enteredPinsByUser.get(activeTargetUserId);
+    if (result?.hasPin && activePin) {
+      savePinSession(activeTargetUserId, activePin);
+    }
     writeLocalCache(activeTargetUserId, allItems);
     applyFilter();
   } catch (err) {
@@ -245,6 +289,7 @@ async function loadMedia() {
       err.parameters?.code === 'INVALID_PIN' || String(err.message || '').includes('Incorrect PIN');
     if (isPinRequired || isInvalidPin) {
       activeTargetUserId = err.parameters?.targetUserId || activeTargetUserId;
+      clearPinSession(activeTargetUserId);
       localStorage.removeItem(`${STORAGE_CACHE_PREFIX}${activeTargetUserId}`);
       updatePinButtons(true);
       allItems = [];
@@ -294,7 +339,7 @@ myIdBtn.addEventListener('click', () => {
 });
 
 lockBtn.addEventListener('click', () => {
-  enteredPinsByUser.delete(activeTargetUserId);
+  clearPinSession(activeTargetUserId);
   void loadMedia();
 });
 pinSubmitBtn.addEventListener('click', () => {

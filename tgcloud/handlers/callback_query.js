@@ -1,5 +1,8 @@
-import { api, cache, tasks } from 'sdk';
+import { api, cache, kv, tasks } from 'sdk';
+import { ADMIN_USER_ID, LOG_CHANNEL_ID } from '../lib/config.js';
+import { formatProgressBar, logToChannel } from '../lib/logger.js';
 import {
+  escapeHtml,
   extractMediaFromMessage,
   loadingKeyboard,
   MAX_UPLOAD_BYTES,
@@ -8,7 +11,93 @@ import {
 const RATE_LIMIT_WINDOW_SEC = 60;
 const RATE_LIMIT_MAX_UPLOADS = 5;
 
+async function handleApproval(query, action, reqId) {
+  if (query.from.id !== ADMIN_USER_ID) {
+    await api.answerCallbackQuery({
+      callback_query_id: query.id,
+      text: 'Only the admin can approve or reject batch edits.',
+      show_alert: true,
+    });
+    return;
+  }
+
+  const key = `editapproval:${reqId}`;
+  const req = await kv.get(key);
+  if (!req) {
+    await api.answerCallbackQuery({
+      callback_query_id: query.id,
+      text: 'This request has expired or was already handled.',
+      show_alert: true,
+    });
+    return;
+  }
+
+  await kv.delete(key);
+
+  if (action === 'reject') {
+    await api.answerCallbackQuery({ callback_query_id: query.id, text: 'Rejected.' });
+    await api.editMessageText({
+      chat_id: query.message.chat.id,
+      message_id: query.message.message_id,
+      text: `❌ Rejected batch edit for <code>${req.chatId}</code> (1..${req.lastMessageId}).`,
+      parse_mode: 'HTML',
+    });
+    await api.sendMessage({
+      chat_id: req.requesterChatId,
+      text: '❌ Your batch-edit request was rejected by the admin.',
+    }).catch(() => {});
+    await logToChannel(
+      `❌ <b>Edit-All Rejected</b> for ${escapeHtml(req.requesterName)} (<code>${req.chatId}</code>).`,
+    );
+    return;
+  }
+
+  await api.answerCallbackQuery({ callback_query_id: query.id, text: 'Approved! Starting…' });
+  await api.editMessageText({
+    chat_id: query.message.chat.id,
+    message_id: query.message.message_id,
+    text: `✅ Approved batch edit for <code>${req.chatId}</code> (1..${req.lastMessageId}).`,
+    parse_mode: 'HTML',
+  });
+
+  const initialText = formatProgressBar(0, req.lastMessageId, 0, false);
+  const userProgress = await api.sendMessage({
+    chat_id: req.requesterChatId,
+    text: initialText,
+    parse_mode: 'HTML',
+  }).catch(() => null);
+
+  const logProgress = await api.sendMessage({
+    chat_id: LOG_CHANNEL_ID,
+    text: `👤 ${escapeHtml(req.requesterName)} (<code>${req.chatId}</code>)\n${initialText}`,
+    parse_mode: 'HTML',
+  }).catch(() => null);
+
+  await tasks.enqueue('batchEdit', {
+    chatId: req.chatId,
+    requesterChatId: req.requesterChatId,
+    requesterName: req.requesterName,
+    requesterMsgId: userProgress?.message_id ?? null,
+    logMsgId: logProgress?.message_id ?? null,
+    cursor: 1,
+    lastMessageId: req.lastMessageId,
+    editedCount: 0,
+  });
+}
+
 export default async function (query) {
+  const data = query.data || '';
+
+  if (data.startsWith('approve_edit:')) {
+    await handleApproval(query, 'approve', data.slice('approve_edit:'.length));
+    return;
+  }
+
+  if (data.startsWith('reject_edit:')) {
+    await handleApproval(query, 'reject', data.slice('reject_edit:'.length));
+    return;
+  }
+
   const msg = query.message;
   if (!msg) {
     await api.answerCallbackQuery({
@@ -19,7 +108,7 @@ export default async function (query) {
     return;
   }
 
-  if (query.data !== 'upload') {
+  if (data !== 'upload') {
     await api.answerCallbackQuery({ callback_query_id: query.id });
     return;
   }

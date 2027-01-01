@@ -27,10 +27,32 @@ data class MediaResponse(
 class PinRequiredException(val isInvalid: Boolean, message: String) : Exception(message)
 
 object ApiClient {
-    private const val API_URL = "https://tg2ig-puce.vercel.app/api/getMyMedia"
+    private const val MY_MEDIA_URL = "https://tg2ig-puce.vercel.app/api/getMyMedia"
+    private const val PUBLIC_FEED_URL = "https://tg2ig-puce.vercel.app/api/getPublicFeed"
+
+    fun fetchPublicFeed(limit: Int = 60): List<MediaItem> {
+        val conn = (URL(PUBLIC_FEED_URL).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 15_000
+            readTimeout = 20_000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json")
+        }
+        OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+            writer.write(JSONObject().apply { put("limit", limit) }.toString())
+        }
+        val status = conn.responseCode
+        val stream = if (status in 200..299) conn.inputStream else conn.errorStream
+        val body = BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
+        val json = JSONObject(body)
+        if (status !in 200..299) {
+            throw IllegalStateException(json.optString("error", "Request failed ($status)"))
+        }
+        return parseItems(json.optJSONArray("items") ?: JSONArray())
+    }
 
     fun fetchMedia(telegramUserId: Long, pin: String?): MediaResponse {
-        val conn = (URL(API_URL).openConnection() as HttpURLConnection).apply {
+        val conn = (URL(MY_MEDIA_URL).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 15_000
             readTimeout = 20_000
@@ -66,28 +88,29 @@ object ApiClient {
             throw IllegalStateException(errMsg)
         }
 
-        val itemsJson = json.optJSONArray("items") ?: JSONArray()
-        val items = buildList {
-            for (i in 0 until itemsJson.length()) {
-                val obj = itemsJson.getJSONObject(i)
-                add(
-                    MediaItem(
-                        id = obj.optLong("id"),
-                        telegramUserId = obj.optLong("telegramUserId"),
-                        url = obj.optString("url"),
-                        filename = obj.optString("filename", "media"),
-                        sizeFormatted = obj.optString("sizeFormatted", ""),
-                        mimeType = obj.optString("mimeType", "application/octet-stream"),
-                        createdAt = obj.optString("createdAt", ""),
-                    )
-                )
-            }
-        }
+        val items = parseItems(json.optJSONArray("items") ?: JSONArray())
 
         return MediaResponse(
             targetUserId = json.optLong("targetUserId", telegramUserId),
             hasPin = json.optBoolean("hasPin", false),
             items = items,
         )
+    }
+
+    private fun parseItems(itemsJson: JSONArray): List<MediaItem> = buildList {
+        for (i in 0 until itemsJson.length()) {
+            val obj = itemsJson.getJSONObject(i)
+            add(
+                MediaItem(
+                    id = obj.optLong("id"),
+                    telegramUserId = obj.optLong("telegramUserId"),
+                    url = obj.optString("url"),
+                    filename = obj.optString("filename", "media"),
+                    sizeFormatted = obj.optString("sizeFormatted", ""),
+                    mimeType = obj.optString("mimeType", "application/octet-stream"),
+                    createdAt = obj.optString("createdAt", ""),
+                )
+            )
+        }
     }
 }

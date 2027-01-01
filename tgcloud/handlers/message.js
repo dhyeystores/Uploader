@@ -1,5 +1,7 @@
-import { api, kv, tasks } from 'sdk';
-import { handleMediaUpdate, parseLastMessageReference } from '../lib/media.js';
+import { api, kv } from 'sdk';
+import { ADMIN_USER_ID } from '../lib/config.js';
+import { logToChannel } from '../lib/logger.js';
+import { escapeHtml, handleMediaUpdate, parseLastMessageReference } from '../lib/media.js';
 
 export default async function (message) {
   const userId = message.from?.id || message.chat.id;
@@ -11,9 +13,9 @@ export default async function (message) {
       chat_id: message.chat.id,
       parse_mode: 'HTML',
       text: [
-        '<b>Batch Edit Previous Messages</b>',
+        '<b>Batch Edit Previous Media</b>',
         'Forward the <b>last message</b> from the channel/chat (or send its message ID number / <code>t.me/c/...</code> link).',
-        'I will scan messages <code>1, 2, 3, ...</code> up to that ID and attach the <b>☁️ Upload to Cloud</b> button.',
+        'An approval request will be sent to the admin before editing media messages <code>1, 2, 3, ...</code>.',
       ].join('\n'),
     });
     return;
@@ -24,16 +26,49 @@ export default async function (message) {
     const ref = parseLastMessageReference(message);
     if (ref && ref.lastMessageId > 0) {
       await kv.delete(stateKey);
-      await tasks.enqueue('batchEdit', {
-        chatId: ref.chatId,
-        notifyChatId: message.chat.id,
-        cursor: 1,
-        lastMessageId: ref.lastMessageId,
-        editedCount: 0,
+      const reqId = `${Date.now().toString(36)}_${userId}`;
+      const requesterName = message.from?.username
+        ? `@${message.from.username}`
+        : message.from?.first_name || String(userId);
+
+      await kv.set(
+        `editapproval:${reqId}`,
+        {
+          chatId: ref.chatId,
+          requesterChatId: message.chat.id,
+          requesterId: userId,
+          requesterName,
+          lastMessageId: ref.lastMessageId,
+        },
+        { ttl: 3600 },
+      );
+
+      await api.sendMessage({
+        chat_id: ADMIN_USER_ID,
+        parse_mode: 'HTML',
+        text: [
+          '📝 <b>Batch Edit Approval Request</b>',
+          `• User: ${escapeHtml(requesterName)} (<code>${userId}</code>)`,
+          `• Target Chat: <code>${ref.chatId}</code>`,
+          `• Range: <code>1 .. ${ref.lastMessageId}</code> (media/files only)`,
+        ].join('\n'),
+        reply_markup: {
+          inline_keyboard: [
+            [
+              { text: '✅ Approve', callback_data: `approve_edit:${reqId}` },
+              { text: '❌ Reject', callback_data: `reject_edit:${reqId}` },
+            ],
+          ],
+        },
       });
+
+      await logToChannel(
+        `📝 <b>Edit-All Requested</b> by ${escapeHtml(requesterName)} (<code>${userId}</code>) for chat <code>${ref.chatId}</code> (1..${ref.lastMessageId}).`,
+      );
+
       await api.sendMessage({
         chat_id: message.chat.id,
-        text: `⏳ Started editing messages 1 to ${ref.lastMessageId} in background...`,
+        text: '⏳ Your batch-edit request has been sent to the admin for approval.',
       });
       return;
     }

@@ -6,10 +6,13 @@ id downloadBtn
 id instagramBtn
 id itemFilename
 id itemMeta
+id itemPreview
+id itemTypeBadge
 id itemUrl
 id loadBtn
 id mediaRecycler
 id progressBar
+id shareIgBtn
 id statusText
 id telegramIdInput
 layout activity_main

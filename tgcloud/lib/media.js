@@ -1,10 +1,15 @@
 import { api, fetch, FormData, InputFile } from 'sdk';
+import {
+  BOT_SYNC_SECRET,
+  MAX_UPLOAD_BYTES,
+  MEDIA_HOSTING_API_KEY,
+  MEDIA_HOSTING_BASE_URL,
+  WEB_APP_BASE_URL,
+} from './config.js';
+import { logToChannel } from './logger.js';
 import { clearUserPin, setUserPin, validatePinFormat } from './pin.js';
 
-export const MEDIA_HOSTING_BASE_URL = 'https://media-hosting.dhyeyp254.workers.dev';
-export const WEB_APP_BASE_URL = 'https://tg2ig-puce.vercel.app';
-export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024; // 20 MB
-const MEDIA_HOSTING_API_KEY = 'ct_dev_588398c191e82aa6e26f21175b365d48';
+export { MAX_UPLOAD_BYTES, MEDIA_HOSTING_BASE_URL, WEB_APP_BASE_URL };
 
 const STATUS_MARKER = '━━ Cloud Hosting ━━';
 const TELEGRAM_CAPTION_LIMIT = 1024;
@@ -149,6 +154,23 @@ export async function uploadToMediaHosting(bytes, filename, mimeType) {
   return data;
 }
 
+export async function syncToBackend(action, payload) {
+  try {
+    const res = await fetch(`${WEB_APP_BASE_URL}/api/sync`, {
+      method: 'POST',
+      headers: {
+        'X-Bot-Secret': BOT_SYNC_SECRET,
+      },
+      body: fetch.body.json({ action, ...payload }),
+    });
+    if (!res.ok) {
+      console.error('Sync backend failed:', res.status, await res.text());
+    }
+  } catch (err) {
+    console.error('Sync backend error:', err);
+  }
+}
+
 export function parseLastMessageReference(message) {
   if (message.forward_origin?.message_id && message.forward_origin?.chat?.id) {
     return {
@@ -194,12 +216,16 @@ export async function handleMediaUpdate(message, isChannelPost) {
           return;
         }
         await setUserPin(userId, pin);
+        await syncToBackend('setPin', { telegramUserId: userId, pin });
+        await logToChannel(`🔒 User <code>${userId}</code> set a web PIN.`);
         await api.sendMessage({
           chat_id: message.chat.id,
-          text: '🔒 Your web PIN has been set.',
+          text: '🔒 Your web PIN has been set (valid for 7 days per browser/app login).',
         });
       } else if (message.text.startsWith('/removepin')) {
         await clearUserPin(userId);
+        await syncToBackend('removePin', { telegramUserId: userId });
+        await logToChannel(`🔓 User <code>${userId}</code> removed their web PIN.`);
         await api.sendMessage({
           chat_id: message.chat.id,
           text: '🔓 Your web PIN has been removed.',
@@ -220,7 +246,7 @@ export async function handleMediaUpdate(message, isChannelPost) {
             "I'll attach a <b>☁️ Upload to Cloud</b> button to the media.",
             '',
             '• Click <b>☁️ Upload to Cloud</b> to queue & upload it.',
-            '• Use <code>/editall</code> to add buttons to all previous messages (1, 2, 3…).',
+            '• Use <code>/editall</code> to request admin approval to add buttons to all previous media.',
             '• Use <code>/setpin 1234</code> / <code>/removepin</code> to protect your web gallery.',
           ].join('\n'),
           reply_markup: {
