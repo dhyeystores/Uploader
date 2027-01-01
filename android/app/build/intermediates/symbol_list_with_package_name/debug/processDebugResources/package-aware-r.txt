@@ -3323,6 +3323,7 @@ id pooling_container_listener_holder_tag
 id position
 id postLayout
 id pressed
+id profileIdBar
 id progressBar
 id progress_circular
 id progress_horizontal
@@ -3330,6 +3331,7 @@ id publicFeedTabBtn
 id radio
 id ratio
 id rectangles
+id reelsTabBtn
 id report_drawn
 id reverseSawtooth
 id right

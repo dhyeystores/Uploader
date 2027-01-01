@@ -2,22 +2,24 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="12dp"
+    android:layout_marginBottom="14dp"
     android:background="@drawable/bg_card"
     android:orientation="vertical"
     android:padding="12dp">
 
     <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="200dp"
-        android:background="#020617">
+        android:layout_height="wrap_content"
+        android:background="#000000">
 
         <ImageView
             android:id="@+id/itemPreview"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
+            android:layout_height="wrap_content"
+            android:adjustViewBounds="true"
             android:contentDescription="Media preview"
-            android:scaleType="centerCrop" />
+            android:maxHeight="460dp"
+            android:scaleType="fitCenter" />
 
         <TextView
             android:id="@+id/itemTypeBadge"
@@ -25,20 +27,19 @@
             android:layout_height="wrap_content"
             android:layout_gravity="top|end"
             android:layout_margin="8dp"
-            android:background="#CC0B0F19"
+            android:background="#CC09090B"
             android:paddingHorizontal="8dp"
             android:paddingVertical="4dp"
-            android:textColor="#38BDF8"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+            android:textColor="#A855F7"
+            android:textSize="11sp" />
     </FrameLayout>
 
     <TextView
         android:id="@+id/itemUploader"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:textColor="#38BDF8"
+        android:layout_marginTop="10dp"
+        android:textColor="#A855F7"
         android:textSize="13sp"
         android:textStyle="bold" />
 
@@ -47,16 +48,15 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="2dp"
-        android:textColor="#F8FAFC"
-        android:textSize="15sp"
-        android:textStyle="bold" />
+        android:textColor="#F4F4F5"
+        android:textSize="15sp" />
 
     <TextView
         android:id="@+id/itemMeta"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        android:textColor="#94A3B8"
+        android:textColor="#A1A1AA"
         android:textSize="12sp" />
 
     <LinearLayout
@@ -70,7 +70,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="❤️ 0"
+            android:text="Like 0"
             android:textAllCaps="false"
             android:textSize="12sp" />
 
@@ -80,7 +80,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="6dp"
             android:layout_weight="1"
-            android:text="🔗 Share"
+            android:text="Share 0"
             android:textAllCaps="false"
             android:textSize="12sp" />
 

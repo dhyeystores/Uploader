@@ -16,8 +16,10 @@ id likeBtn
 id loadBtn
 id mediaRecycler
 id myMediaTabBtn
+id profileIdBar
 id progressBar
 id publicFeedTabBtn
+id reelsTabBtn
 id shareIgBtn
 id shareWebBtn
 id statusText

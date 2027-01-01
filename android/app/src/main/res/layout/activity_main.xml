@@ -2,15 +2,16 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#0B0F19"
-    android:orientation="vertical"
-    android:padding="14dp">
+    android:background="#09090B"
+    android:orientation="vertical">
 
     <LinearLayout
         android:id="@+id/headerContainer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical">
+        android:background="#141418"
+        android:orientation="vertical"
+        android:padding="14dp">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -28,7 +29,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="TG2IG"
-                    android:textColor="#F8FAFC"
+                    android:textColor="#F4F4F5"
                     android:textSize="22sp"
                     android:textStyle="bold" />
 
@@ -37,35 +38,28 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="Public Reels &amp; Media Feed"
-                    android:textColor="#94A3B8"
+                    android:text="Public feed"
+                    android:textColor="#A1A1AA"
                     android:textSize="12sp" />
             </LinearLayout>
-
-            <Button
-                android:id="@+id/uploadBtn"
-                android:layout_width="wrap_content"
-                android:layout_height="40dp"
-                android:text="⬆️ Upload"
-                android:textAllCaps="false"
-                android:textSize="12sp" />
 
             <Button
                 android:id="@+id/accessibilityBtn"
                 android:layout_width="wrap_content"
                 android:layout_height="40dp"
-                android:layout_marginStart="6dp"
-                android:text="A11y"
+                android:text="Accessibility"
                 android:textAllCaps="false"
                 android:textSize="12sp" />
         </LinearLayout>
 
         <LinearLayout
+            android:id="@+id/profileIdBar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
             android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:visibility="gone">
 
             <EditText
                 android:id="@+id/telegramIdInput"
@@ -73,56 +67,32 @@
                 android:layout_height="42dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_input"
-                android:hint="Telegram User ID"
+                android:hint="Telegram user ID"
                 android:inputType="number"
                 android:paddingHorizontal="12dp"
-                android:textColor="#F8FAFC"
-                android:textColorHint="#64748B" />
+                android:textColor="#F4F4F5"
+                android:textColorHint="#71717A" />
 
             <Button
                 android:id="@+id/loadBtn"
                 android:layout_width="wrap_content"
                 android:layout_height="42dp"
                 android:layout_marginStart="8dp"
-                android:text="Profile"
-                android:textAllCaps="false" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/myMediaTabBtn"
-                android:layout_width="0dp"
-                android:layout_height="40dp"
-                android:layout_weight="1"
-                android:text="👤 Profile"
-                android:textAllCaps="false" />
-
-            <Button
-                android:id="@+id/publicFeedTabBtn"
-                android:layout_width="0dp"
-                android:layout_height="40dp"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
-                android:text="🔥 Public Feed"
+                android:text="Load"
                 android:textAllCaps="false" />
         </LinearLayout>
 
         <EditText
             android:id="@+id/captionInput"
             android:layout_width="match_parent"
-            android:layout_height="42dp"
+            android:layout_height="40dp"
             android:layout_marginTop="8dp"
             android:background="@drawable/bg_input"
-            android:hint="Optional Instagram caption…"
+            android:hint="Optional Instagram caption"
             android:inputType="textCapSentences"
             android:paddingHorizontal="12dp"
-            android:textColor="#F8FAFC"
-            android:textColorHint="#64748B" />
+            android:textColor="#F4F4F5"
+            android:textColorHint="#71717A" />
     </LinearLayout>
 
     <ProgressBar
@@ -130,17 +100,72 @@
         style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent"
         android:layout_height="8dp"
+        android:layout_marginHorizontal="14dp"
         android:layout_marginTop="8dp"
         android:max="100"
         android:progress="0"
-        android:progressBackgroundTint="#3394A3B8"
-        android:progressTint="#38BDF8"
+        android:progressBackgroundTint="#27272A"
+        android:progressTint="#A855F7"
         android:visibility="gone" />
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/mediaRecycler"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="8dp"
-        android:layout_weight="1" />
+        android:layout_weight="1"
+        android:paddingHorizontal="12dp"
+        android:paddingTop="10dp" />
+
+    <!-- Bottom Navigation Bar (4 Equal Destinations) -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="58dp"
+        android:background="#141418"
+        android:orientation="horizontal"
+        android:paddingHorizontal="6dp">
+
+        <Button
+            android:id="@+id/publicFeedTabBtn"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@android:color/transparent"
+            android:text="Feed"
+            android:textAllCaps="false"
+            android:textColor="#A855F7"
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/reelsTabBtn"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@android:color/transparent"
+            android:text="Reels"
+            android:textAllCaps="false"
+            android:textColor="#A1A1AA"
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/uploadBtn"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@android:color/transparent"
+            android:text="Upload"
+            android:textAllCaps="false"
+            android:textColor="#A1A1AA"
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/myMediaTabBtn"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@android:color/transparent"
+            android:text="Profile"
+            android:textAllCaps="false"
+            android:textColor="#A1A1AA"
+            android:textSize="13sp" />
+    </LinearLayout>
 </LinearLayout>

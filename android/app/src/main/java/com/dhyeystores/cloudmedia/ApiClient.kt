@@ -110,7 +110,7 @@ object ApiClient {
         onProgress(100)
     }
 
-    fun fetchPublicFeed(limit: Int = 60): List<MediaItem> {
+    fun fetchPublicFeed(limit: Int = 15, offset: Int = 0): Pair<List<MediaItem>, Boolean> {
         val conn = (URL(PUBLIC_FEED_URL).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 15_000
@@ -119,7 +119,12 @@ object ApiClient {
             setRequestProperty("Content-Type", "application/json")
         }
         OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
-            writer.write(JSONObject().apply { put("limit", limit) }.toString())
+            writer.write(
+                JSONObject().apply {
+                    put("limit", limit)
+                    put("offset", offset)
+                }.toString()
+            )
         }
         val status = conn.responseCode
         val stream = if (status in 200..299) conn.inputStream else conn.errorStream
@@ -128,7 +133,9 @@ object ApiClient {
         if (status !in 200..299) {
             throw IllegalStateException(json.optString("error", "Request failed ($status)"))
         }
-        return parseItems(json.optJSONArray("items") ?: JSONArray())
+        val items = parseItems(json.optJSONArray("items") ?: JSONArray())
+        val hasMore = json.optBoolean("hasMore", false)
+        return items to hasMore
     }
 
     fun interact(mediaId: String, type: String): Pair<Int, Int> {

@@ -31,6 +31,12 @@ class MediaAdapter(
     private val imageExecutor = Executors.newFixedThreadPool(3)
     private val bitmapCache = object : LruCache<String, Bitmap>(24) {}
 
+    fun appendList(moreItems: List<MediaItem>) {
+        val start = items.size
+        items.addAll(moreItems)
+        notifyItemRangeInserted(start, moreItems.size)
+    }
+
     fun submitList(newItems: List<MediaItem>) {
         items.clear()
         items.addAll(newItems)
@@ -71,8 +77,8 @@ class MediaAdapter(
             else -> "FILE"
         }
 
-        holder.likeBtn.text = "❤️ ${formatCount(item.likes)}"
-        holder.shareWebBtn.text = "🔗 ${formatCount(item.shares)}"
+        holder.likeBtn.text = "Like ${formatCount(item.likes)}"
+        holder.shareWebBtn.text = "Share ${formatCount(item.shares)}"
 
         holder.preview.setImageDrawable(null)
         holder.preview.tag = item.url

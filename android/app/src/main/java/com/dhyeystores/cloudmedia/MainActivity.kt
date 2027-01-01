@@ -30,13 +30,18 @@ class MainActivity : AppCompatActivity() {
     private lateinit var loadBtn: Button
     private lateinit var uploadBtn: Button
     private lateinit var headerContainer: View
+    private lateinit var profileIdBar: View
     private lateinit var myMediaTabBtn: Button
     private lateinit var publicFeedTabBtn: Button
+    private lateinit var reelsTabBtn: Button
     private lateinit var progressBar: ProgressBar
     private lateinit var adapter: MediaAdapter
 
     private var currentPin: String? = null
-    private var showingPublicFeed = true
+    private var activeTab = "feed"
+    private var feedOffset = 0
+    private var feedHasMore = true
+    private var isLoadingFeed = false
 
     companion object {
         private const val PIN_TTL_MS = 7L * 24L * 60L * 60L * 1000L
@@ -59,18 +64,27 @@ class MainActivity : AppCompatActivity() {
         loadBtn = findViewById(R.id.loadBtn)
         uploadBtn = findViewById(R.id.uploadBtn)
         headerContainer = findViewById(R.id.headerContainer)
+        profileIdBar = findViewById(R.id.profileIdBar)
         myMediaTabBtn = findViewById(R.id.myMediaTabBtn)
         publicFeedTabBtn = findViewById(R.id.publicFeedTabBtn)
+        reelsTabBtn = findViewById(R.id.reelsTabBtn)
         progressBar = findViewById(R.id.progressBar)
 
         val recycler: RecyclerView = findViewById(R.id.mediaRecycler)
-        recycler.layoutManager = LinearLayoutManager(this)
+        val layoutManager = LinearLayoutManager(this)
+        recycler.layoutManager = layoutManager
         recycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
                 if (dy > 12 && headerContainer.height > 0) {
                     headerContainer.animate().translationY(-headerContainer.height.toFloat()).setDuration(180).start()
                 } else if (dy < -12) {
                     headerContainer.animate().translationY(0f).setDuration(180).start()
+                }
+                if ((activeTab == "feed" || activeTab == "reels") && feedHasMore && !isLoadingFeed) {
+                    val lastVisible = layoutManager.findLastVisibleItemPosition()
+                    if (lastVisible >= adapter.itemCount - 4) {
+                        loadPublicFeed(reset = false)
+                    }
                 }
             }
         })
@@ -81,7 +95,7 @@ class MainActivity : AppCompatActivity() {
             onManualUpload = { item -> downloadItem(item, shareMode = ShareMode.MANUAL_SHARE) },
             onAutoUpload = { item -> downloadItem(item, shareMode = ShareMode.AUTO_UPLOAD) },
             onOpenProfile = { uid ->
-                showingPublicFeed = false
+                selectTab("profile")
                 telegramIdInput.setText(uid.toString())
                 currentPin = getSavedPin(uid)
                 loadMedia()
@@ -93,19 +107,24 @@ class MainActivity : AppCompatActivity() {
         telegramIdInput.setText(savedId.toString())
 
         loadBtn.setOnClickListener {
-            showingPublicFeed = false
+            selectTab("profile")
             currentPin = getSavedPin(telegramIdInput.text.toString().trim().toLongOrNull() ?: 0L)
             loadMedia()
         }
 
         myMediaTabBtn.setOnClickListener {
-            showingPublicFeed = false
+            selectTab("profile")
             loadMedia()
         }
 
         publicFeedTabBtn.setOnClickListener {
-            showingPublicFeed = true
-            loadPublicFeed()
+            selectTab("feed")
+            loadPublicFeed(reset = true)
+        }
+
+        reelsTabBtn.setOnClickListener {
+            selectTab("reels")
+            loadPublicFeed(reset = true)
         }
 
         uploadBtn.setOnClickListener {
@@ -116,7 +135,8 @@ class MainActivity : AppCompatActivity() {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
 
-        loadPublicFeed()
+        selectTab("feed")
+        loadPublicFeed(reset = true)
     }
 
     override fun onResume() {
@@ -147,21 +167,47 @@ class MainActivity : AppCompatActivity() {
         prefs.edit().remove("pin_$userId").remove("pin_at_$userId").apply()
     }
 
-    private fun loadPublicFeed() {
-        progressBar.visibility = View.VISIBLE
-        statusText.text = "Loading Public Common Feed…"
+    private fun selectTab(tab: String) {
+        activeTab = tab
+        headerContainer.animate().translationY(0f).setDuration(120).start()
+        profileIdBar.visibility = if (tab == "profile") View.VISIBLE else View.GONE
+        val activeColor = android.graphics.Color.parseColor("#A855F7")
+        val mutedColor = android.graphics.Color.parseColor("#A1A1AA")
+        publicFeedTabBtn.setTextColor(if (tab == "feed") activeColor else mutedColor)
+        reelsTabBtn.setTextColor(if (tab == "reels") activeColor else mutedColor)
+        myMediaTabBtn.setTextColor(if (tab == "profile") activeColor else mutedColor)
+    }
+
+    private fun loadPublicFeed(reset: Boolean = true) {
+        if (isLoadingFeed || (!reset && !feedHasMore)) return
+        isLoadingFeed = true
+        if (reset) {
+            feedOffset = 0
+            feedHasMore = true
+            progressBar.visibility = View.VISIBLE
+            statusText.text = if (activeTab == "reels") "Loading reels..." else "Loading public feed..."
+        }
         executor.execute {
             try {
-                val items = ApiClient.fetchPublicFeed()
+                val (items, hasMore) = ApiClient.fetchPublicFeed(limit = 15, offset = feedOffset)
+                val filtered = if (activeTab == "reels") {
+                    items.filter { it.mimeType.startsWith("video/") }.ifEmpty { items }
+                } else {
+                    items
+                }
                 runOnUiThread {
                     progressBar.visibility = View.GONE
-                    statusText.text = "Public Feed • ${items.size} item(s)"
-                    adapter.submitList(items)
+                    feedOffset += items.size
+                    feedHasMore = hasMore
+                    if (reset) adapter.submitList(filtered) else adapter.appendList(filtered)
+                    statusText.text = if (activeTab == "reels") "Reels • ${adapter.itemCount} loaded" else "Public feed • ${adapter.itemCount} loaded"
+                    isLoadingFeed = false
                 }
             } catch (e: Exception) {
                 runOnUiThread {
                     progressBar.visibility = View.GONE
                     statusText.text = "Error: ${e.message}"
+                    isLoadingFeed = false
                 }
             }
         }
