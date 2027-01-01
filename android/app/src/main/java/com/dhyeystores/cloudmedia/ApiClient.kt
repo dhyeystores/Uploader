@@ -25,10 +25,19 @@ data class MediaItem(
 data class MediaResponse(
     val targetUserId: Long,
     val hasPin: Boolean,
+    val displayName: String,
+    val age: Int,
+    val autoCopyText: String,
     val uploadsCount: Int,
     val totalLikes: Int,
     val totalShares: Int,
     val items: List<MediaItem>,
+)
+
+data class FeedResponse(
+    val items: List<MediaItem>,
+    val hasMore: Boolean,
+    val autoCopyText: String,
 )
 
 class PinRequiredException(val isInvalid: Boolean, message: String) : Exception(message)
@@ -136,7 +145,7 @@ object ApiClient {
         onProgress(100)
     }
 
-    fun fetchPublicFeed(limit: Int = 15, offset: Int = 0): Pair<List<MediaItem>, Boolean> {
+    fun fetchPublicFeed(limit: Int = 15, offset: Int = 0): FeedResponse {
         val conn = (URL(PUBLIC_FEED_URL).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 15_000
@@ -161,7 +170,34 @@ object ApiClient {
         }
         val items = parseItems(json.optJSONArray("items") ?: JSONArray())
         val hasMore = json.optBoolean("hasMore", false)
-        return items to hasMore
+        val autoCopyText = json.optString("autoCopyText", "")
+        return FeedResponse(items, hasMore, autoCopyText)
+    }
+
+    fun updateProfile(telegramUserId: Long, displayName: String, age: Int) {
+        val conn = (URL(PUBLISH_UPLOAD_URL).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 10_000
+            readTimeout = 15_000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json")
+        }
+        OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+            writer.write(
+                JSONObject().apply {
+                    put("kind", "profile")
+                    put("telegramUserId", telegramUserId)
+                    put("displayName", displayName)
+                    put("age", age)
+                }.toString()
+            )
+        }
+        val status = conn.responseCode
+        if (status !in 200..299) {
+            val body = BufferedReader(InputStreamReader(conn.errorStream, Charsets.UTF_8)).use { it.readText() }
+            val json = JSONObject(body)
+            throw IllegalStateException(json.optString("error", "Profile update failed"))
+        }
     }
 
     fun interact(mediaId: String, type: String): Pair<Int, Int> {
@@ -229,10 +265,14 @@ object ApiClient {
 
         val items = parseItems(json.optJSONArray("items") ?: JSONArray())
         val stats = json.optJSONObject("stats")
+        val userObj = json.optJSONObject("user")
 
         return MediaResponse(
             targetUserId = json.optLong("targetUserId", telegramUserId),
             hasPin = json.optBoolean("hasPin", false),
+            displayName = userObj?.optString("displayName", "") ?: "",
+            age = userObj?.optInt("age", 0) ?: 0,
+            autoCopyText = json.optString("autoCopyText", ""),
             uploadsCount = stats?.optInt("uploads", items.size) ?: items.size,
             totalLikes = stats?.optInt("likes", 0) ?: 0,
             totalShares = stats?.optInt("shares", 0) ?: 0,

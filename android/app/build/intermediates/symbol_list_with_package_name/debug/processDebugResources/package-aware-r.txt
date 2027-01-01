@@ -3175,6 +3175,7 @@ id graph
 id graph_wrap
 id group_divider
 id groups
+id guideBtn
 id headerContainer
 id header_title
 id hide_ime_id
@@ -3324,6 +3325,7 @@ id position
 id postLayout
 id pressed
 id profileIdBar
+id profileSettingsBtn
 id progressBar
 id progress_circular
 id progress_horizontal

@@ -28,6 +28,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var telegramIdInput: EditText
     private lateinit var captionInput: EditText
     private lateinit var loadBtn: Button
+    private lateinit var profileSettingsBtn: Button
+    private lateinit var guideBtn: Button
     private lateinit var uploadBtn: Button
     private lateinit var headerContainer: View
     private lateinit var profileIdBar: View
@@ -38,6 +40,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var adapter: MediaAdapter
 
     private var currentPin: String? = null
+    private var autoCopyText: String = ""
+    private var currentDisplayName: String = ""
+    private var currentAge: Int = 0
     private var activeTab = "feed"
     private var feedOffset = 0
     private var feedHasMore = true
@@ -62,6 +67,8 @@ class MainActivity : AppCompatActivity() {
         telegramIdInput = findViewById(R.id.telegramIdInput)
         captionInput = findViewById(R.id.captionInput)
         loadBtn = findViewById(R.id.loadBtn)
+        profileSettingsBtn = findViewById(R.id.profileSettingsBtn)
+        guideBtn = findViewById(R.id.guideBtn)
         uploadBtn = findViewById(R.id.uploadBtn)
         headerContainer = findViewById(R.id.headerContainer)
         profileIdBar = findViewById(R.id.profileIdBar)
@@ -133,6 +140,11 @@ class MainActivity : AppCompatActivity() {
             pickMediaLauncher.launch("*/*")
         }
 
+        profileSettingsBtn.setOnClickListener { openProfileSettingsDialog() }
+        guideBtn.setOnClickListener {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${ApiClient.BASE_WEB_URL}/guide")))
+        }
+
         accessibilityBtn.setOnClickListener {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
@@ -191,7 +203,9 @@ class MainActivity : AppCompatActivity() {
         }
         executor.execute {
             try {
-                val (items, hasMore) = ApiClient.fetchPublicFeed(limit = 15, offset = feedOffset)
+                val res = ApiClient.fetchPublicFeed(limit = 15, offset = feedOffset)
+                val items = res.items
+                if (res.autoCopyText.isNotBlank()) autoCopyText = res.autoCopyText
                 val filtered = if (activeTab == "reels") {
                     items.filter { it.mimeType.startsWith("video/") }.ifEmpty { items }
                 } else {
@@ -200,7 +214,7 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread {
                     progressBar.visibility = View.GONE
                     feedOffset += items.size
-                    feedHasMore = hasMore
+                    feedHasMore = res.hasMore
                     if (reset) adapter.submitList(filtered) else adapter.appendList(filtered)
                     statusText.text = if (activeTab == "reels") "Reels • ${adapter.itemCount} loaded" else "Public feed • ${adapter.itemCount} loaded"
                     isLoadingFeed = false
@@ -231,12 +245,20 @@ class MainActivity : AppCompatActivity() {
         executor.execute {
             try {
                 val res = ApiClient.fetchMedia(userId, pinToUse)
+                if (res.autoCopyText.isNotBlank()) autoCopyText = res.autoCopyText
+                currentDisplayName = res.displayName
+                currentAge = res.age
                 if (res.hasPin && !pinToUse.isNullOrBlank()) {
                     savePinSession(userId, pinToUse)
                 }
                 runOnUiThread {
                     progressBar.visibility = View.GONE
-                    statusText.text = "ID ${res.targetUserId} • Uploads: ${res.uploadsCount} • Likes: ${res.totalLikes} • Shares: ${res.totalShares}"
+                    val headerLabel = if (res.displayName.isNotBlank()) {
+                        if (res.age > 0) "${res.displayName} (Age ${res.age})" else res.displayName
+                    } else {
+                        "ID ${res.targetUserId}"
+                    }
+                    statusText.text = "$headerLabel • Uploads: ${res.uploadsCount} • Likes: ${res.totalLikes} • Shares: ${res.totalShares}"
                     adapter.submitList(res.items)
                 }
             } catch (e: PinRequiredException) {
@@ -393,7 +415,60 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun openProfileSettingsDialog() {
+        val uid = telegramIdInput.text.toString().trim().toLongOrNull()
+        if (uid == null || uid <= 0L) {
+            Toast.makeText(this, "Enter a Telegram User ID first", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val layout = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(48, 24, 48, 8)
+        }
+        val nameBox = EditText(this).apply {
+            hint = "Display name"
+            setText(currentDisplayName)
+        }
+        val ageBox = EditText(this).apply {
+            hint = "Age (13+)"
+            inputType = InputType.TYPE_CLASS_NUMBER
+            if (currentAge > 0) setText(currentAge.toString())
+        }
+        layout.addView(nameBox)
+        layout.addView(ageBox)
+
+        AlertDialog.Builder(this)
+            .setTitle("Profile Settings")
+            .setView(layout)
+            .setPositiveButton("Save") { _, _ ->
+                val dName = nameBox.text.toString().trim()
+                val ageVal = ageBox.text.toString().trim().toIntOrNull() ?: 0
+                executor.execute {
+                    try {
+                        ApiClient.updateProfile(uid, dName, ageVal)
+                        runOnUiThread {
+                            Toast.makeText(this, "Profile updated", Toast.LENGTH_SHORT).show()
+                            loadMedia()
+                        }
+                    } catch (e: Exception) {
+                        runOnUiThread {
+                            Toast.makeText(this, e.message ?: "Update failed", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun copyConfiguredText() {
+        if (autoCopyText.isBlank()) return
+        val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("caption", autoCopyText))
+    }
+
     private fun launchInstagramUpload(uri: Uri, mimeType: String, autoUpload: Boolean) {
+        copyConfiguredText()
         if (autoUpload) {
             val isAccessibilityOn = InstagramAccessibilityService.isEnabled(this)
             if (isAccessibilityOn) {
@@ -406,7 +481,7 @@ class MainActivity : AppCompatActivity() {
             }
         } else {
             UploadState.disarm()
-            statusText.text = "Opening media in Instagram…"
+            statusText.text = "Opening Instagram Share…"
         }
 
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
@@ -417,20 +492,22 @@ class MainActivity : AppCompatActivity() {
         }
 
         val resolved = packageManager.queryIntentActivities(shareIntent, 0)
-        val feedTarget = resolved.firstOrNull { info ->
-            val label = info.loadLabel(packageManager).toString()
-            val name = info.activityInfo.name
-            label.equals("Feed", ignoreCase = true) ||
-                (name.contains("ShareHandlerActivity", ignoreCase = true) &&
-                    !name.contains("Story", ignoreCase = true) &&
-                    !name.contains("Reel", ignoreCase = true) &&
-                    !name.contains("Direct", ignoreCase = true))
-        }
-        if (feedTarget != null) {
-            shareIntent.component = android.content.ComponentName(
-                feedTarget.activityInfo.packageName,
-                feedTarget.activityInfo.name
-            )
+        if (autoUpload) {
+            val feedTarget = resolved.firstOrNull { info ->
+                val label = info.loadLabel(packageManager).toString()
+                val name = info.activityInfo.name
+                label.equals("Feed", ignoreCase = true) ||
+                    (name.contains("ShareHandlerActivity", ignoreCase = true) &&
+                        !name.contains("Story", ignoreCase = true) &&
+                        !name.contains("Reel", ignoreCase = true) &&
+                        !name.contains("Direct", ignoreCase = true))
+            }
+            if (feedTarget != null) {
+                shareIntent.component = android.content.ComponentName(
+                    feedTarget.activityInfo.packageName,
+                    feedTarget.activityInfo.name
+                )
+            }
         }
 
         if (resolved.isNotEmpty() || shareIntent.resolveActivity(packageManager) != null) {

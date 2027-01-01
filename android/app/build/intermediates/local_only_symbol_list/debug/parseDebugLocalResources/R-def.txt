@@ -6,6 +6,7 @@ id accessibilityBtn
 id captionInput
 id deleteBtn
 id downloadBtn
+id guideBtn
 id headerContainer
 id instagramBtn
 id itemMeta
@@ -17,6 +18,7 @@ id loadBtn
 id mediaRecycler
 id myMediaTabBtn
 id profileIdBar
+id profileSettingsBtn
 id progressBar
 id publicFeedTabBtn
 id reelsTabBtn

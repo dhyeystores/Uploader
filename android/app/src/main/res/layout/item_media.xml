@@ -112,16 +112,15 @@
             android:textAllCaps="false"
             android:textSize="12sp" />
 
-        <Button
+        <ImageButton
             android:id="@+id/deleteBtn"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
             android:layout_marginStart="6dp"
-            android:backgroundTint="#F43F5E"
-            android:text="Delete"
-            android:textAllCaps="false"
-            android:textColor="#FFFFFF"
-            android:textSize="12sp"
+            android:background="@drawable/bg_input"
+            android:contentDescription="Delete"
+            android:src="@android:drawable/ic_menu_delete"
+            android:tint="#F43F5E"
             android:visibility="gone" />
     </LinearLayout>
 </LinearLayout>

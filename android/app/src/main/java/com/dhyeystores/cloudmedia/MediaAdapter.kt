@@ -10,6 +10,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
@@ -209,6 +210,6 @@ class MediaAdapter(
         val downloadBtn: Button = view.findViewById(R.id.downloadBtn)
         val shareIgBtn: Button = view.findViewById(R.id.shareIgBtn)
         val instagramBtn: Button = view.findViewById(R.id.instagramBtn)
-        val deleteBtn: Button = view.findViewById(R.id.deleteBtn)
+        val deleteBtn: ImageButton = view.findViewById(R.id.deleteBtn)
     }
 }
