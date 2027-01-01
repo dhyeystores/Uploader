@@ -2,7 +2,8 @@ import { api, fetch, FormData, InputFile } from 'sdk';
 import { clearUserPin, setUserPin, validatePinFormat } from './pin.js';
 
 export const MEDIA_HOSTING_BASE_URL = 'https://media-hosting.dhyeyp254.workers.dev';
-export const MINI_APP_URL = 'https://app8898897855.tgcloud.ai/';
+export const WEB_APP_BASE_URL = 'https://tg2ig-puce.vercel.app';
+export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024; // 20 MB
 const MEDIA_HOSTING_API_KEY = 'ct_dev_588398c191e82aa6e26f21175b365d48';
 
 const STATUS_MARKER = '━━ Cloud Hosting ━━';
@@ -13,6 +14,10 @@ export function escapeHtml(value) {
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;');
+}
+
+export function userWebUrl(userId) {
+  return `${WEB_APP_BASE_URL}/?uid=${encodeURIComponent(userId)}`;
 }
 
 export function uploadKeyboard() {
@@ -27,9 +32,13 @@ export function loadingKeyboard(label) {
   };
 }
 
-export function uploadedKeyboard(url) {
+export function uploadedKeyboard(url, userId) {
+  const row = [{ text: '🔗 Open File', url }];
+  if (userId) {
+    row.push({ text: '📂 My Media', url: userWebUrl(userId) });
+  }
   return {
-    inline_keyboard: [[{ text: '🔗 Open File', url }]],
+    inline_keyboard: [row],
   };
 }
 
@@ -61,6 +70,7 @@ export function extractMediaFromMessage(message) {
     const largest = message.photo[message.photo.length - 1];
     return {
       fileId: largest.file_id,
+      fileSize: largest.file_size ?? null,
       filename: `photo_${largest.file_unique_id}.jpg`,
       mimeType: 'image/jpeg',
       supportsCaption: true,
@@ -80,6 +90,7 @@ export function extractMediaFromMessage(message) {
     if (entry.media) {
       return {
         fileId: entry.media.file_id,
+        fileSize: entry.media.file_size ?? null,
         filename: entry.media.file_name || `${entry.media.file_unique_id}_${entry.defaultName}`,
         mimeType: entry.media.mime_type || entry.defaultMime,
         supportsCaption: true,
@@ -91,6 +102,7 @@ export function extractMediaFromMessage(message) {
   if (message.video_note) {
     return {
       fileId: message.video_note.file_id,
+      fileSize: message.video_note.file_size ?? null,
       filename: `video_note_${message.video_note.file_unique_id}.mp4`,
       mimeType: 'video/mp4',
       supportsCaption: false,
@@ -107,6 +119,7 @@ export function extractMediaFromMessage(message) {
         : 'image/webp';
     return {
       fileId: message.sticker.file_id,
+      fileSize: message.sticker.file_size ?? null,
       filename: `sticker_${message.sticker.file_unique_id}.${ext}`,
       mimeType: mime,
       supportsCaption: false,
@@ -136,10 +149,41 @@ export async function uploadToMediaHosting(bytes, filename, mimeType) {
   return data;
 }
 
+export function parseLastMessageReference(message) {
+  if (message.forward_origin?.message_id && message.forward_origin?.chat?.id) {
+    return {
+      chatId: message.forward_origin.chat.id,
+      lastMessageId: message.forward_origin.message_id,
+    };
+  }
+  if (message.forward_from_message_id && message.forward_from_chat?.id) {
+    return {
+      chatId: message.forward_from_chat.id,
+      lastMessageId: message.forward_from_message_id,
+    };
+  }
+  const text = (message.text || '').trim();
+  const linkMatch = text.match(/https?:\/\/t\.me\/c\/(\d+)\/(\d+)/);
+  if (linkMatch) {
+    return {
+      chatId: Number(`-100${linkMatch[1]}`),
+      lastMessageId: Number(linkMatch[2]),
+    };
+  }
+  if (/^\d+$/.test(text)) {
+    return {
+      chatId: message.chat.id,
+      lastMessageId: Number(text),
+    };
+  }
+  return null;
+}
+
 export async function handleMediaUpdate(message, isChannelPost) {
   const media = extractMediaFromMessage(message);
   if (!media) {
     if (!isChannelPost && message.text) {
+      const userId = message.from?.id || message.chat.id;
       if (message.text.startsWith('/setpin')) {
         const pin = message.text.slice('/setpin'.length).trim();
         if (!validatePinFormat(pin)) {
@@ -149,13 +193,13 @@ export async function handleMediaUpdate(message, isChannelPost) {
           });
           return;
         }
-        await setUserPin(message.from.id, pin);
+        await setUserPin(userId, pin);
         await api.sendMessage({
           chat_id: message.chat.id,
           text: '🔒 Your web PIN has been set.',
         });
       } else if (message.text.startsWith('/removepin')) {
-        await clearUserPin(message.from.id);
+        await clearUserPin(userId);
         await api.sendMessage({
           chat_id: message.chat.id,
           text: '🔓 Your web PIN has been removed.',
@@ -166,32 +210,25 @@ export async function handleMediaUpdate(message, isChannelPost) {
         message.text.startsWith('/my') ||
         message.text.startsWith('/media')
       ) {
-        const isPrivate = message.chat?.type === 'private';
         await api.sendMessage({
           chat_id: message.chat.id,
           parse_mode: 'HTML',
           text: [
             '<b>Media Cloud Bot</b>',
             '',
-            'Send any photo, video, GIF, document, audio, voice, or sticker.',
+            'Send any photo, video, GIF, document, audio, voice, or sticker (under 20 MB).',
             "I'll attach a <b>☁️ Upload to Cloud</b> button to the media.",
             '',
-            '• Click <b>☁️ Upload to Cloud</b> to upload it and edit the media with a direct link.',
-            '• Open <b>📂 My Media</b> anytime to view all URLs you have uploaded.',
-            '• Use <code>/setpin 1234</code> to protect your web gallery with a PIN, or <code>/removepin</code> to remove it.',
+            '• Click <b>☁️ Upload to Cloud</b> to queue & upload it.',
+            '• Use <code>/editall</code> to add buttons to all previous messages (1, 2, 3…).',
+            '• Use <code>/setpin 1234</code> / <code>/removepin</code> to protect your web gallery.',
           ].join('\n'),
-          ...(isPrivate
-            ? {
-                reply_markup: {
-                  inline_keyboard: [[{ text: '📂 Open My Media', web_app: { url: MINI_APP_URL } }]],
-                },
-              }
-            : {}),
-        });
-      } else {
-        await api.sendMessage({
-          chat_id: message.chat.id,
-          text: "Send me any media (photo, video, document, audio, GIF, or sticker) and I'll add cloud upload buttons to it. Use /my to view your uploaded URLs.",
+          reply_markup: {
+            inline_keyboard: [
+              [{ text: '📂 My Media (Auto-Connected)', url: userWebUrl(userId) }],
+              [{ text: '🌐 Public Common Feed', url: `${WEB_APP_BASE_URL}/feed.html` }],
+            ],
+          },
         });
       }
     }

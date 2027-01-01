@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Cloud Media Uploader</string>
+    <string name="accessibility_service_description">Automates tapping Next and Share in Instagram when you tap Upload to Instagram in Cloud Media Uploader.</string>
+</resources>

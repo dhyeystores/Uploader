@@ -1,0 +1,200 @@
+package com.dhyeystores.cloudmedia
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings
+import android.text.InputType
+import android.view.View
+import android.widget.Button
+import android.widget.EditText
+import android.widget.ProgressBar
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import java.util.concurrent.Executors
+
+class MainActivity : AppCompatActivity() {
+
+    private val executor = Executors.newSingleThreadExecutor()
+    private val prefs by lazy { getSharedPreferences("cloud_media_prefs", MODE_PRIVATE) }
+
+    private lateinit var statusText: TextView
+    private lateinit var accessibilityBtn: Button
+    private lateinit var telegramIdInput: EditText
+    private lateinit var captionInput: EditText
+    private lateinit var loadBtn: Button
+    private lateinit var progressBar: ProgressBar
+    private lateinit var adapter: MediaAdapter
+
+    private var currentPin: String? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_main)
+
+        statusText = findViewById(R.id.statusText)
+        accessibilityBtn = findViewById(R.id.accessibilityBtn)
+        telegramIdInput = findViewById(R.id.telegramIdInput)
+        captionInput = findViewById(R.id.captionInput)
+        loadBtn = findViewById(R.id.loadBtn)
+        progressBar = findViewById(R.id.progressBar)
+
+        val recycler: RecyclerView = findViewById(R.id.mediaRecycler)
+        recycler.layoutManager = LinearLayoutManager(this)
+        adapter = MediaAdapter(
+            onDownload = { item -> downloadItem(item, uploadAfter = false) },
+            onUploadToInstagram = { item -> downloadItem(item, uploadAfter = true) }
+        )
+        recycler.adapter = adapter
+
+        val savedId = prefs.getLong("telegram_user_id", 1123135015L)
+        telegramIdInput.setText(savedId.toString())
+
+        loadBtn.setOnClickListener {
+            currentPin = null
+            loadMedia()
+        }
+
+        accessibilityBtn.setOnClickListener {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
+
+        loadMedia()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val enabled = InstagramAccessibilityService.isEnabled(this)
+        accessibilityBtn.text = if (enabled) "Accessibility: ON" else "Enable Accessibility"
+    }
+
+    private fun loadMedia() {
+        val userId = telegramIdInput.text.toString().trim().toLongOrNull()
+        if (userId == null || userId <= 0L) {
+            Toast.makeText(this, "Enter a valid Telegram User ID", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        prefs.edit().putLong("telegram_user_id", userId).apply()
+        progressBar.visibility = View.VISIBLE
+        statusText.text = "Fetching media for ID $userId…"
+
+        val pinToUse = currentPin
+        executor.execute {
+            try {
+                val res = ApiClient.fetchMedia(userId, pinToUse)
+                runOnUiThread {
+                    progressBar.visibility = View.GONE
+                    statusText.text = "ID ${res.targetUserId} • ${res.items.size} file(s)"
+                    adapter.submitList(res.items)
+                }
+            } catch (e: PinRequiredException) {
+                runOnUiThread {
+                    progressBar.visibility = View.GONE
+                    statusText.text = "ID $userId is PIN protected"
+                    promptForPin(e.isInvalid)
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    progressBar.visibility = View.GONE
+                    statusText.text = "Error: ${e.message}"
+                }
+            }
+        }
+    }
+
+    private fun promptForPin(isInvalid: Boolean) {
+        val input = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            hint = "4–8 digit PIN"
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle(if (isInvalid) "Incorrect PIN" else "Enter Security PIN")
+            .setMessage("Enter the PIN set in your Telegram bot (/setpin):")
+            .setView(input)
+            .setPositiveButton("Unlock") { _, _ ->
+                currentPin = input.text.toString().trim()
+                loadMedia()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun downloadItem(item: MediaItem, uploadAfter: Boolean) {
+        progressBar.visibility = View.VISIBLE
+        statusText.text = "Downloading ${item.filename}…"
+
+        executor.execute {
+            try {
+                val shareUri = MediaDownloader.downloadMedia(this, item)
+                runOnUiThread {
+                    progressBar.visibility = View.GONE
+                    adapter.notifyDataSetChanged()
+                    if (uploadAfter) {
+                        launchInstagramUpload(shareUri, item.mimeType)
+                    } else {
+                        statusText.text = "Saved locally: ${item.filename}"
+                        Toast.makeText(this, "Downloaded locally!", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    progressBar.visibility = View.GONE
+                    statusText.text = "Download error: ${e.message}"
+                    Toast.makeText(this, "Download failed: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun launchInstagramUpload(uri: Uri, mimeType: String) {
+        val isAccessibilityOn = InstagramAccessibilityService.isEnabled(this)
+        if (isAccessibilityOn) {
+            UploadState.arm(captionInput.text.toString())
+            statusText.text = "Launching Instagram (Auto-Upload armed)…"
+        } else {
+            statusText.text = "Launching Instagram (enable Accessibility for auto-click)…"
+        }
+
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = if (mimeType.startsWith("video/") || mimeType.startsWith("image/")) mimeType else "*/*"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            setPackage(InstagramAccessibilityService.INSTAGRAM_PACKAGE)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+
+        val resolved = packageManager.queryIntentActivities(shareIntent, 0)
+        val feedTarget = resolved.firstOrNull { info ->
+            val label = info.loadLabel(packageManager).toString()
+            val name = info.activityInfo.name
+            label.equals("Feed", ignoreCase = true) ||
+                (name.contains("ShareHandlerActivity", ignoreCase = true) &&
+                    !name.contains("Story", ignoreCase = true) &&
+                    !name.contains("Reel", ignoreCase = true) &&
+                    !name.contains("Direct", ignoreCase = true))
+        }
+        if (feedTarget != null) {
+            shareIntent.component = android.content.ComponentName(
+                feedTarget.activityInfo.packageName,
+                feedTarget.activityInfo.name
+            )
+        }
+
+        if (resolved.isNotEmpty() || shareIntent.resolveActivity(packageManager) != null) {
+            startActivity(shareIntent)
+        } else {
+            UploadState.disarm()
+            Toast.makeText(this, "Instagram app is not installed on this device.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        executor.shutdown()
+    }
+}

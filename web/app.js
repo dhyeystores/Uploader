@@ -32,9 +32,18 @@ const DEMO_ITEMS = [
   },
 ];
 
+const urlParams = new URLSearchParams(window.location.search);
+const paramUid = Number(urlParams.get('uid') || urlParams.get('userId'));
+
 let allItems = [];
 let ownTelegramUserId = null;
-let activeTargetUserId = Number(localStorage.getItem(STORAGE_ID_KEY)) || null;
+let activeTargetUserId =
+  (Number.isSafeInteger(paramUid) && paramUid > 0 ? paramUid : null) ||
+  Number(localStorage.getItem(STORAGE_ID_KEY)) ||
+  null;
+if (Number.isSafeInteger(paramUid) && paramUid > 0) {
+  localStorage.setItem(STORAGE_ID_KEY, String(paramUid));
+}
 let enteredPinsByUser = new Map();
 let currentHasPin = false;
 

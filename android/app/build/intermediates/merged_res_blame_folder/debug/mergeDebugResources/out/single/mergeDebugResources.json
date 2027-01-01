@@ -1,0 +1,22 @@
+[
+    {
+        "merged": "C:\\Users\\Dhyey\\.gradle\\daemon\\9.5.0\\com.dhyeystores.cloudmedia.app-debug-32:\\layout_activity_main.xml.flat",
+        "source": "C:\\Users\\Dhyey\\.gradle\\daemon\\9.5.0\\com.dhyeystores.cloudmedia.app-main-34:\\layout\\activity_main.xml"
+    },
+    {
+        "merged": "com.dhyeystores.cloudmedia.app-debug-32:/xml_accessibility_service_config.xml.flat",
+        "source": "com.dhyeystores.cloudmedia.app-main-34:/xml/accessibility_service_config.xml"
+    },
+    {
+        "merged": "C:\\Users\\Dhyey\\.gradle\\daemon\\9.5.0\\com.dhyeystores.cloudmedia.app-debug-32:\\layout_item_media.xml.flat",
+        "source": "C:\\Users\\Dhyey\\.gradle\\daemon\\9.5.0\\com.dhyeystores.cloudmedia.app-main-34:\\layout\\item_media.xml"
+    },
+    {
+        "merged": "C:\\Users\\Dhyey\\.gradle\\daemon\\9.5.0\\com.dhyeystores.cloudmedia.app-debug-32:\\xml_accessibility_service_config.xml.flat",
+        "source": "C:\\Users\\Dhyey\\.gradle\\daemon\\9.5.0\\com.dhyeystores.cloudmedia.app-main-34:\\xml\\accessibility_service_config.xml"
+    },
+    {
+        "merged": "C:\\Users\\Dhyey\\.gradle\\daemon\\9.5.0\\com.dhyeystores.cloudmedia.app-debug-32:\\xml_file_paths.xml.flat",
+        "source": "C:\\Users\\Dhyey\\.gradle\\daemon\\9.5.0\\com.dhyeystores.cloudmedia.app-main-34:\\xml\\file_paths.xml"
+    }
+]

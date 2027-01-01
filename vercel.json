@@ -4,6 +4,9 @@
   "functions": {
     "api/getMyMedia.js": {
       "includeFiles": "tgcloud/**"
+    },
+    "api/getPublicFeed.js": {
+      "includeFiles": "tgcloud/**"
     }
   }
 }

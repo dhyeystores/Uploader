@@ -1,0 +1,21 @@
+R_DEF: Internal format may change without notice
+local
+id accessibilityBtn
+id captionInput
+id downloadBtn
+id instagramBtn
+id itemFilename
+id itemMeta
+id itemUrl
+id loadBtn
+id mediaRecycler
+id progressBar
+id statusText
+id telegramIdInput
+layout activity_main
+layout item_media
+string accessibility_service_description
+string app_name
+style Theme.CloudMedia
+xml accessibility_service_config
+xml file_paths

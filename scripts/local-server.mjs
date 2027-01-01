@@ -105,6 +105,11 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if ((req.method === 'POST' || req.method === 'GET') && url.pathname === '/api/getPublicFeed') {
+    await handleApi(req, res, 'getPublicFeed');
+    return;
+  }
+
   const relPath = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
   const filePath = path.resolve(WEB_DIR, relPath);
   if (!filePath.startsWith(WEB_DIR) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
