@@ -1,13 +1,17 @@
 package com.dhyeystores.cloudmedia
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Intent
+import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
 import android.view.View
-import android.widget.Button
 import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
@@ -24,29 +28,45 @@ class MainActivity : AppCompatActivity() {
     private val prefs by lazy { getSharedPreferences("cloud_media_prefs", MODE_PRIVATE) }
 
     private lateinit var statusText: TextView
-    private lateinit var accessibilityBtn: Button
-    private lateinit var telegramIdInput: EditText
-    private lateinit var captionInput: EditText
-    private lateinit var loadBtn: Button
-    private lateinit var profileSettingsBtn: Button
-    private lateinit var guideBtn: Button
-    private lateinit var uploadBtn: Button
+    private lateinit var guideBtn: TextView
+    private lateinit var refreshBtn: TextView
     private lateinit var headerContainer: View
+    private lateinit var filterRow: View
+    private lateinit var filterAll: TextView
+    private lateinit var filterVideos: TextView
+    private lateinit var filterPhotos: TextView
     private lateinit var profileIdBar: View
-    private lateinit var myMediaTabBtn: Button
-    private lateinit var publicFeedTabBtn: Button
-    private lateinit var reelsTabBtn: Button
+    private lateinit var telegramIdInput: EditText
+    private lateinit var loadBtn: TextView
+    private lateinit var profileSettingsBtn: TextView
     private lateinit var progressBar: ProgressBar
     private lateinit var adapter: MediaAdapter
+
+    private lateinit var publicFeedTabBtn: View
+    private lateinit var reelsTabBtn: View
+    private lateinit var chatTabBtn: View
+    private lateinit var uploadBtn: View
+    private lateinit var myMediaTabBtn: View
+    private lateinit var tabFeedIcon: TextView
+    private lateinit var tabFeedLabel: TextView
+    private lateinit var tabReelsIcon: TextView
+    private lateinit var tabReelsLabel: TextView
+    private lateinit var tabChatIcon: TextView
+    private lateinit var tabChatLabel: TextView
+    private lateinit var tabProfileIcon: TextView
+    private lateinit var tabProfileLabel: TextView
 
     private var currentPin: String? = null
     private var autoCopyText: String = ""
     private var currentDisplayName: String = ""
     private var currentAge: Int = 0
+    private var savedCaption: String = ""
     private var activeTab = "feed"
+    private var activeFilter = "all"
     private var feedOffset = 0
     private var feedHasMore = true
     private var isLoadingFeed = false
+    private val loadedFeedItems = mutableListOf<MediaItem>()
 
     companion object {
         private const val PIN_TTL_MS = 7L * 24L * 60L * 60L * 1000L
@@ -63,23 +83,52 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         statusText = findViewById(R.id.statusText)
-        accessibilityBtn = findViewById(R.id.accessibilityBtn)
+        guideBtn = findViewById(R.id.guideBtn)
+        refreshBtn = findViewById(R.id.refreshBtn)
+        headerContainer = findViewById(R.id.headerContainer)
+        filterRow = findViewById(R.id.filterRow)
+        filterAll = findViewById(R.id.filterAll)
+        filterVideos = findViewById(R.id.filterVideos)
+        filterPhotos = findViewById(R.id.filterPhotos)
+        profileIdBar = findViewById(R.id.profileIdBar)
         telegramIdInput = findViewById(R.id.telegramIdInput)
-        captionInput = findViewById(R.id.captionInput)
         loadBtn = findViewById(R.id.loadBtn)
         profileSettingsBtn = findViewById(R.id.profileSettingsBtn)
-        guideBtn = findViewById(R.id.guideBtn)
-        uploadBtn = findViewById(R.id.uploadBtn)
-        headerContainer = findViewById(R.id.headerContainer)
-        profileIdBar = findViewById(R.id.profileIdBar)
-        myMediaTabBtn = findViewById(R.id.myMediaTabBtn)
+        progressBar = findViewById(R.id.progressBar)
+
         publicFeedTabBtn = findViewById(R.id.publicFeedTabBtn)
         reelsTabBtn = findViewById(R.id.reelsTabBtn)
-        progressBar = findViewById(R.id.progressBar)
+        chatTabBtn = findViewById(R.id.chatTabBtn)
+        uploadBtn = findViewById(R.id.uploadBtn)
+        myMediaTabBtn = findViewById(R.id.myMediaTabBtn)
+        tabFeedIcon = findViewById(R.id.tabFeedIcon)
+        tabFeedLabel = findViewById(R.id.tabFeedLabel)
+        tabReelsIcon = findViewById(R.id.tabReelsIcon)
+        tabReelsLabel = findViewById(R.id.tabReelsLabel)
+        tabChatIcon = findViewById(R.id.tabChatIcon)
+        tabChatLabel = findViewById(R.id.tabChatLabel)
+        tabProfileIcon = findViewById(R.id.tabProfileIcon)
+        tabProfileLabel = findViewById(R.id.tabProfileLabel)
 
         val recycler: RecyclerView = findViewById(R.id.mediaRecycler)
         val layoutManager = LinearLayoutManager(this)
         recycler.layoutManager = layoutManager
+
+        adapter = MediaAdapter(
+            onLike = { item, pos -> interactItem(item, pos, "like", shareAfter = false) },
+            onShareWeb = { item, pos -> interactItem(item, pos, "share", shareAfter = true) },
+            onManualUpload = { item -> downloadItem(item, ShareMode.MANUAL_SHARE) },
+            onAutoUpload = { item -> downloadItem(item, ShareMode.AUTO_UPLOAD) },
+            onOpenProfile = { uid ->
+                selectTab("profile")
+                telegramIdInput.setText(uid.toString())
+                currentPin = getSavedPin(uid)
+                loadMedia()
+            },
+            onDelete = { item, pos -> deleteMediaItem(item, pos) }
+        )
+        recycler.adapter = adapter
+
         recycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
                 if (dy > 12 && headerContainer.height > 0) {
@@ -95,77 +144,99 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         })
-        adapter = MediaAdapter(
-            onLike = { item, pos -> interactItem(item, pos, "like", shareAfter = false) },
-            onShareWeb = { item, pos -> interactItem(item, pos, "share", shareAfter = true) },
-            onDownload = { item -> downloadItem(item, shareMode = ShareMode.NONE) },
-            onManualUpload = { item -> downloadItem(item, shareMode = ShareMode.MANUAL_SHARE) },
-            onAutoUpload = { item -> downloadItem(item, shareMode = ShareMode.AUTO_UPLOAD) },
-            onOpenProfile = { uid ->
-                selectTab("profile")
-                telegramIdInput.setText(uid.toString())
-                currentPin = getSavedPin(uid)
-                loadMedia()
-            },
-            onDelete = { item, pos -> deleteMediaItem(item, pos) }
-        )
-        recycler.adapter = adapter
 
         val savedId = prefs.getLong("telegram_user_id", 1123135015L)
+        savedCaption = prefs.getString("ig_caption", "") ?: ""
         telegramIdInput.setText(savedId.toString())
         adapter.setCurrentUserId(savedId)
+
+        guideBtn.setOnClickListener {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${ApiClient.BASE_WEB_URL}/guide")))
+        }
+        refreshBtn.setOnClickListener {
+            if (activeTab == "profile") loadMedia() else loadPublicFeed(reset = true)
+        }
+
+        filterAll.setOnClickListener { selectFilter("all") }
+        filterVideos.setOnClickListener { selectFilter("video") }
+        filterPhotos.setOnClickListener { selectFilter("image") }
 
         loadBtn.setOnClickListener {
             selectTab("profile")
             currentPin = getSavedPin(telegramIdInput.text.toString().trim().toLongOrNull() ?: 0L)
             loadMedia()
         }
-
-        myMediaTabBtn.setOnClickListener {
-            selectTab("profile")
-            loadMedia()
-        }
+        profileSettingsBtn.setOnClickListener { openProfileSettingsDialog() }
 
         publicFeedTabBtn.setOnClickListener {
             selectTab("feed")
             loadPublicFeed(reset = true)
         }
-
         reelsTabBtn.setOnClickListener {
             selectTab("reels")
             loadPublicFeed(reset = true)
         }
-
+        chatTabBtn.setOnClickListener {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${ApiClient.BASE_WEB_URL}/")))
+        }
         uploadBtn.setOnClickListener {
             pickMediaLauncher.launch("*/*")
         }
-
-        profileSettingsBtn.setOnClickListener { openProfileSettingsDialog() }
-        guideBtn.setOnClickListener {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${ApiClient.BASE_WEB_URL}/guide")))
-        }
-
-        accessibilityBtn.setOnClickListener {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        myMediaTabBtn.setOnClickListener {
+            selectTab("profile")
+            loadMedia()
         }
 
         selectTab("feed")
         loadPublicFeed(reset = true)
     }
 
-    override fun onResume() {
-        super.onResume()
-        val enabled = InstagramAccessibilityService.isEnabled(this)
-        accessibilityBtn.text = if (enabled) "Accessibility: ON" else "Enable Accessibility"
+    private fun selectFilter(filter: String) {
+        activeFilter = filter
+        val chips = listOf(filterAll to "all", filterVideos to "video", filterPhotos to "image")
+        for ((view, key) in chips) {
+            val active = key == filter
+            view.setBackgroundResource(if (active) R.drawable.bg_pill_active else R.drawable.bg_pill)
+            view.setTextColor(Color.parseColor(if (active) "#FFFFFF" else "#A1A1AA"))
+        }
+        applyFeedFilter()
+    }
+
+    private fun applyFeedFilter() {
+        val filtered = loadedFeedItems.filter { item ->
+            when {
+                activeTab == "reels" -> item.mimeType.startsWith("video/")
+                activeFilter == "video" -> item.mimeType.startsWith("video/")
+                activeFilter == "image" -> item.mimeType.startsWith("image/")
+                else -> true
+            }
+        }
+        adapter.submitList(if (activeTab == "reels" && filtered.isEmpty()) loadedFeedItems else filtered)
+    }
+
+    private fun selectTab(tab: String) {
+        activeTab = tab
+        headerContainer.animate().translationY(0f).setDuration(120).start()
+        filterRow.visibility = if (tab == "feed") View.VISIBLE else View.GONE
+        profileIdBar.visibility = if (tab == "profile") View.VISIBLE else View.GONE
+
+        val activeColor = Color.parseColor("#A855F7")
+        val mutedColor = Color.parseColor("#A1A1AA")
+        tabFeedIcon.setTextColor(if (tab == "feed") activeColor else mutedColor)
+        tabFeedLabel.setTextColor(if (tab == "feed") activeColor else mutedColor)
+        tabReelsIcon.setTextColor(if (tab == "reels") activeColor else mutedColor)
+        tabReelsLabel.setTextColor(if (tab == "reels") activeColor else mutedColor)
+        tabChatIcon.setTextColor(if (tab == "chat") activeColor else mutedColor)
+        tabChatLabel.setTextColor(if (tab == "chat") activeColor else mutedColor)
+        tabProfileIcon.setTextColor(if (tab == "profile") activeColor else mutedColor)
+        tabProfileLabel.setTextColor(if (tab == "profile") activeColor else mutedColor)
     }
 
     private fun getSavedPin(userId: Long): String? {
         if (userId <= 0L) return null
         val pin = prefs.getString("pin_$userId", null) ?: return null
         val savedAt = prefs.getLong("pin_at_$userId", 0L)
-        if (System.currentTimeMillis() - savedAt < PIN_TTL_MS) {
-            return pin
-        }
+        if (System.currentTimeMillis() - savedAt < PIN_TTL_MS) return pin
         prefs.edit().remove("pin_$userId").remove("pin_at_$userId").apply()
         return null
     }
@@ -181,42 +252,27 @@ class MainActivity : AppCompatActivity() {
         prefs.edit().remove("pin_$userId").remove("pin_at_$userId").apply()
     }
 
-    private fun selectTab(tab: String) {
-        activeTab = tab
-        headerContainer.animate().translationY(0f).setDuration(120).start()
-        profileIdBar.visibility = if (tab == "profile") View.VISIBLE else View.GONE
-        val activeColor = android.graphics.Color.parseColor("#A855F7")
-        val mutedColor = android.graphics.Color.parseColor("#A1A1AA")
-        publicFeedTabBtn.setTextColor(if (tab == "feed") activeColor else mutedColor)
-        reelsTabBtn.setTextColor(if (tab == "reels") activeColor else mutedColor)
-        myMediaTabBtn.setTextColor(if (tab == "profile") activeColor else mutedColor)
-    }
-
     private fun loadPublicFeed(reset: Boolean = true) {
         if (isLoadingFeed || (!reset && !feedHasMore)) return
         isLoadingFeed = true
         if (reset) {
             feedOffset = 0
             feedHasMore = true
+            loadedFeedItems.clear()
             progressBar.visibility = View.VISIBLE
-            statusText.text = if (activeTab == "reels") "Loading reels..." else "Loading public feed..."
+            progressBar.isIndeterminate = true
+            statusText.text = if (activeTab == "reels") "Reels" else "Public feed"
         }
         executor.execute {
             try {
                 val res = ApiClient.fetchPublicFeed(limit = 15, offset = feedOffset)
-                val items = res.items
                 if (res.autoCopyText.isNotBlank()) autoCopyText = res.autoCopyText
-                val filtered = if (activeTab == "reels") {
-                    items.filter { it.mimeType.startsWith("video/") }.ifEmpty { items }
-                } else {
-                    items
-                }
                 runOnUiThread {
                     progressBar.visibility = View.GONE
-                    feedOffset += items.size
+                    feedOffset += res.items.size
                     feedHasMore = res.hasMore
-                    if (reset) adapter.submitList(filtered) else adapter.appendList(filtered)
-                    statusText.text = if (activeTab == "reels") "Reels • ${adapter.itemCount} loaded" else "Public feed • ${adapter.itemCount} loaded"
+                    loadedFeedItems.addAll(res.items)
+                    applyFeedFilter()
                     isLoadingFeed = false
                 }
             } catch (e: Exception) {
@@ -239,7 +295,8 @@ class MainActivity : AppCompatActivity() {
         prefs.edit().putLong("telegram_user_id", userId).apply()
         adapter.setCurrentUserId(userId)
         progressBar.visibility = View.VISIBLE
-        statusText.text = "Fetching media for ID $userId…"
+        progressBar.isIndeterminate = true
+        statusText.text = "Loading profile..."
 
         val pinToUse = currentPin ?: getSavedPin(userId)
         executor.execute {
@@ -248,9 +305,7 @@ class MainActivity : AppCompatActivity() {
                 if (res.autoCopyText.isNotBlank()) autoCopyText = res.autoCopyText
                 currentDisplayName = res.displayName
                 currentAge = res.age
-                if (res.hasPin && !pinToUse.isNullOrBlank()) {
-                    savePinSession(userId, pinToUse)
-                }
+                if (res.hasPin && !pinToUse.isNullOrBlank()) savePinSession(userId, pinToUse)
                 runOnUiThread {
                     progressBar.visibility = View.GONE
                     val headerLabel = if (res.displayName.isNotBlank()) {
@@ -258,7 +313,7 @@ class MainActivity : AppCompatActivity() {
                     } else {
                         "ID ${res.targetUserId}"
                     }
-                    statusText.text = "$headerLabel • Uploads: ${res.uploadsCount} • Likes: ${res.totalLikes} • Shares: ${res.totalShares}"
+                    statusText.text = "$headerLabel • ${res.uploadsCount} Uploads • ${res.totalLikes} Likes • ${res.totalShares} Shares"
                     adapter.submitList(res.items)
                 }
             } catch (e: PinRequiredException) {
@@ -266,7 +321,7 @@ class MainActivity : AppCompatActivity() {
                 currentPin = null
                 runOnUiThread {
                     progressBar.visibility = View.GONE
-                    statusText.text = "ID $userId is PIN protected"
+                    statusText.text = "Profile locked"
                     promptForPin(e.isInvalid)
                 }
             } catch (e: Exception) {
@@ -276,6 +331,64 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private fun openProfileSettingsDialog() {
+        val uid = telegramIdInput.text.toString().trim().toLongOrNull()
+        if (uid == null || uid <= 0L) {
+            Toast.makeText(this, "Enter a Telegram User ID first", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 24, 48, 8)
+        }
+        val nameBox = EditText(this).apply {
+            hint = "Display name"
+            setText(currentDisplayName)
+        }
+        val ageBox = EditText(this).apply {
+            hint = "Age (13+)"
+            inputType = InputType.TYPE_CLASS_NUMBER
+            if (currentAge > 0) setText(currentAge.toString())
+        }
+        val captionBox = EditText(this).apply {
+            hint = "Default Instagram caption"
+            setText(savedCaption)
+        }
+        layout.addView(nameBox)
+        layout.addView(ageBox)
+        layout.addView(captionBox)
+
+        val a11yStatus = if (InstagramAccessibilityService.isEnabled(this)) "Accessibility: ON" else "Enable Accessibility"
+
+        AlertDialog.Builder(this)
+            .setTitle("Profile & App Settings")
+            .setView(layout)
+            .setNeutralButton(a11yStatus) { _, _ ->
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+            .setPositiveButton("Save") { _, _ ->
+                val dName = nameBox.text.toString().trim()
+                val ageVal = ageBox.text.toString().trim().toIntOrNull() ?: 0
+                savedCaption = captionBox.text.toString().trim()
+                prefs.edit().putString("ig_caption", savedCaption).apply()
+                executor.execute {
+                    try {
+                        ApiClient.updateProfile(uid, dName, ageVal)
+                        runOnUiThread {
+                            Toast.makeText(this, "Settings saved", Toast.LENGTH_SHORT).show()
+                            loadMedia()
+                        }
+                    } catch (e: Exception) {
+                        runOnUiThread {
+                            Toast.makeText(this, e.message ?: "Update failed", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun promptForPin(isInvalid: Boolean) {
@@ -301,28 +414,26 @@ class MainActivity : AppCompatActivity() {
         progressBar.visibility = View.VISIBLE
         progressBar.isIndeterminate = false
         progressBar.progress = 0
-        statusText.text = "Uploading to Public Feed…"
+        statusText.text = "Uploading..."
 
         executor.execute {
             try {
                 val mimeType = contentResolver.getType(uri) ?: "application/octet-stream"
                 val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
                     ?: throw IllegalStateException("Cannot read selected file.")
-                if (bytes.size > MAX_UPLOAD_BYTES) {
-                    throw IllegalStateException("File exceeds 20 MB limit.")
-                }
+                if (bytes.size > MAX_UPLOAD_BYTES) throw IllegalStateException("File exceeds 20 MB limit.")
                 val ext = if (mimeType.startsWith("video/")) "mp4" else "jpg"
                 val filename = "app_upload_${System.currentTimeMillis()}.$ext"
                 ApiClient.uploadAndPublish(userId, filename, mimeType, bytes) { pct ->
                     runOnUiThread {
                         progressBar.progress = pct
-                        statusText.text = "Uploading… $pct%"
+                        statusText.text = "Uploading $pct%"
                     }
                 }
                 runOnUiThread {
                     progressBar.visibility = View.GONE
                     Toast.makeText(this, "Uploaded to Public Feed!", Toast.LENGTH_SHORT).show()
-                    loadPublicFeed()
+                    loadPublicFeed(reset = true)
                 }
             } catch (e: Exception) {
                 runOnUiThread {
@@ -342,7 +453,7 @@ class MainActivity : AppCompatActivity() {
                 ApiClient.deleteMedia(item.id, uid, pin)
                 runOnUiThread {
                     adapter.removeAt(position)
-                    Toast.makeText(this, "Deleted from platform", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Deleted", Toast.LENGTH_SHORT).show()
                 }
             } catch (e: Exception) {
                 runOnUiThread {
@@ -376,14 +487,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private enum class ShareMode {
-        NONE,
         MANUAL_SHARE,
         AUTO_UPLOAD,
     }
 
     private fun downloadItem(item: MediaItem, shareMode: ShareMode) {
         progressBar.visibility = View.VISIBLE
-        statusText.text = "Preparing ${item.filename}…"
+        progressBar.isIndeterminate = true
+        statusText.text = "Preparing media..."
 
         executor.execute {
             try {
@@ -395,15 +506,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 runOnUiThread {
                     progressBar.visibility = View.GONE
-                    adapter.notifyDataSetChanged()
-                    when (shareMode) {
-                        ShareMode.NONE -> {
-                            statusText.text = "Saved locally: ${item.filename}"
-                            Toast.makeText(this, "Downloaded locally!", Toast.LENGTH_SHORT).show()
-                        }
-                        ShareMode.MANUAL_SHARE -> launchInstagramUpload(shareUri, item.mimeType, autoUpload = false)
-                        ShareMode.AUTO_UPLOAD -> launchInstagramUpload(shareUri, item.mimeType, autoUpload = true)
-                    }
+                    launchInstagramUpload(shareUri, item.mimeType, autoUpload = shareMode == ShareMode.AUTO_UPLOAD)
                 }
             } catch (e: Exception) {
                 runOnUiThread {
@@ -415,73 +518,25 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun openProfileSettingsDialog() {
-        val uid = telegramIdInput.text.toString().trim().toLongOrNull()
-        if (uid == null || uid <= 0L) {
-            Toast.makeText(this, "Enter a Telegram User ID first", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val layout = android.widget.LinearLayout(this).apply {
-            orientation = android.widget.LinearLayout.VERTICAL
-            setPadding(48, 24, 48, 8)
-        }
-        val nameBox = EditText(this).apply {
-            hint = "Display name"
-            setText(currentDisplayName)
-        }
-        val ageBox = EditText(this).apply {
-            hint = "Age (13+)"
-            inputType = InputType.TYPE_CLASS_NUMBER
-            if (currentAge > 0) setText(currentAge.toString())
-        }
-        layout.addView(nameBox)
-        layout.addView(ageBox)
-
-        AlertDialog.Builder(this)
-            .setTitle("Profile Settings")
-            .setView(layout)
-            .setPositiveButton("Save") { _, _ ->
-                val dName = nameBox.text.toString().trim()
-                val ageVal = ageBox.text.toString().trim().toIntOrNull() ?: 0
-                executor.execute {
-                    try {
-                        ApiClient.updateProfile(uid, dName, ageVal)
-                        runOnUiThread {
-                            Toast.makeText(this, "Profile updated", Toast.LENGTH_SHORT).show()
-                            loadMedia()
-                        }
-                    } catch (e: Exception) {
-                        runOnUiThread {
-                            Toast.makeText(this, e.message ?: "Update failed", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
     private fun copyConfiguredText() {
         if (autoCopyText.isBlank()) return
-        val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
-        cm.setPrimaryClip(android.content.ClipData.newPlainText("caption", autoCopyText))
+        val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText("caption", autoCopyText))
     }
 
     private fun launchInstagramUpload(uri: Uri, mimeType: String, autoUpload: Boolean) {
         copyConfiguredText()
         if (autoUpload) {
-            val isAccessibilityOn = InstagramAccessibilityService.isEnabled(this)
-            if (isAccessibilityOn) {
-                UploadState.arm(captionInput.text.toString())
-                statusText.text = "Launching Instagram (Auto-Upload armed)…"
+            if (InstagramAccessibilityService.isEnabled(this)) {
+                UploadState.arm(savedCaption)
+                statusText.text = "Launching Instagram (Auto-Upload)..."
             } else {
                 UploadState.disarm()
-                statusText.text = "Launching Instagram (enable Accessibility for auto-upload)…"
-                Toast.makeText(this, "Enable Accessibility for Auto-Upload", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Enable Accessibility in Profile Settings", Toast.LENGTH_SHORT).show()
             }
         } else {
             UploadState.disarm()
-            statusText.text = "Opening Instagram Share…"
+            statusText.text = "Opening Instagram Share..."
         }
 
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
@@ -503,7 +558,7 @@ class MainActivity : AppCompatActivity() {
                         !name.contains("Direct", ignoreCase = true))
             }
             if (feedTarget != null) {
-                shareIntent.component = android.content.ComponentName(
+                shareIntent.component = ComponentName(
                     feedTarget.activityInfo.packageName,
                     feedTarget.activityInfo.name
                 )

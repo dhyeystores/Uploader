@@ -2881,8 +2881,13 @@ drawable abc_textfield_search_material
 drawable abc_vector_test
 drawable avd_hide_password
 drawable avd_show_password
+drawable bg_avatar
 drawable bg_card
+drawable bg_delete_btn
+drawable bg_icon_btn
 drawable bg_input
+drawable bg_pill
+drawable bg_pill_active
 drawable btn_checkbox_checked_mtrl
 drawable btn_checkbox_checked_to_unchecked_mtrl_animation
 drawable btn_checkbox_unchecked_mtrl
@@ -3004,7 +3009,6 @@ id SYM
 id TOP_END
 id TOP_START
 id accelerate
-id accessibilityBtn
 id accessibility_action_clickable_span
 id accessibility_custom_action_0
 id accessibility_custom_action_1
@@ -3080,7 +3084,6 @@ id bottom
 id bounce
 id buttonPanel
 id cancel_button
-id captionInput
 id center
 id centerCrop
 id centerInside
@@ -3088,6 +3091,7 @@ id center_horizontal
 id center_vertical
 id chain
 id chains
+id chatTabBtn
 id checkbox
 id checked
 id chronometer
@@ -3129,7 +3133,6 @@ id disableHome
 id disablePostScroll
 id disableScroll
 id disjoint
-id downloadBtn
 id dragDown
 id dragEnd
 id dragLeft
@@ -3157,6 +3160,10 @@ id fill
 id fill_horizontal
 id fill_vertical
 id filled
+id filterAll
+id filterPhotos
+id filterRow
+id filterVideos
 id fitCenter
 id fitEnd
 id fitStart
@@ -3196,9 +3203,9 @@ id invisible
 id inward
 id is_pooling_container_tag
 id italic
+id itemAvatar
 id itemMeta
 id itemPreview
-id itemTypeBadge
 id itemUploader
 id item_touch_helper_previous_elevation
 id jumpToEnd
@@ -3334,6 +3341,7 @@ id radio
 id ratio
 id rectangles
 id reelsTabBtn
+id refreshBtn
 id report_drawn
 id reverseSawtooth
 id right
@@ -3400,7 +3408,15 @@ id stop
 id stretch
 id submenuarrow
 id submit_area
+id tabChatIcon
+id tabChatLabel
+id tabFeedIcon
+id tabFeedLabel
 id tabMode
+id tabProfileIcon
+id tabProfileLabel
+id tabReelsIcon
+id tabReelsLabel
 id tag_accessibility_actions
 id tag_accessibility_clickable_spans
 id tag_accessibility_heading

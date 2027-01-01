@@ -9,7 +9,6 @@ import android.util.LruCache
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.TextView
@@ -21,13 +20,16 @@ import java.util.concurrent.Executors
 class MediaAdapter(
     private val onLike: (MediaItem, Int) -> Unit,
     private val onShareWeb: (MediaItem, Int) -> Unit,
-    private val onDownload: (MediaItem) -> Unit,
     private val onManualUpload: (MediaItem) -> Unit,
     private val onAutoUpload: (MediaItem) -> Unit,
     private val onOpenProfile: (Long) -> Unit,
     private val onDelete: (MediaItem, Int) -> Unit,
 ) : RecyclerView.Adapter<MediaAdapter.MediaViewHolder>() {
 
+    private val items = mutableListOf<MediaItem>()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val imageExecutor = Executors.newFixedThreadPool(3)
+    private val bitmapCache = object : LruCache<String, Bitmap>(24) {}
     private var currentUserId: Long = 0L
 
     fun setCurrentUserId(uid: Long) {
@@ -42,21 +44,16 @@ class MediaAdapter(
         }
     }
 
-    private val items = mutableListOf<MediaItem>()
-    private val mainHandler = Handler(Looper.getMainLooper())
-    private val imageExecutor = Executors.newFixedThreadPool(3)
-    private val bitmapCache = object : LruCache<String, Bitmap>(24) {}
+    fun submitList(newItems: List<MediaItem>) {
+        items.clear()
+        items.addAll(newItems)
+        notifyDataSetChanged()
+    }
 
     fun appendList(moreItems: List<MediaItem>) {
         val start = items.size
         items.addAll(moreItems)
         notifyItemRangeInserted(start, moreItems.size)
-    }
-
-    fun submitList(newItems: List<MediaItem>) {
-        items.clear()
-        items.addAll(newItems)
-        notifyDataSetChanged()
     }
 
     fun updateCounts(position: Int, likes: Int, shares: Int) {
@@ -73,27 +70,21 @@ class MediaAdapter(
 
     override fun onBindViewHolder(holder: MediaViewHolder, position: Int) {
         val item = items[position]
-        val downloaded = MediaDownloader.isDownloaded(holder.itemView.context, item)
         val uploaderLabel = when {
             item.username.isNotBlank() && item.username != "null" -> "@${item.username}"
             item.firstName.isNotBlank() && item.firstName != "null" -> item.firstName
             else -> "User ${item.telegramUserId}"
         }
+        val initials = uploaderLabel.replace("@", "").take(2).uppercase().ifBlank { "TG" }
 
+        holder.avatar.text = initials
         holder.uploader.text = uploaderLabel
         holder.uploader.setOnClickListener { onOpenProfile(item.telegramUserId) }
-        holder.meta.text = listOf(item.sizeFormatted, if (downloaded) "Saved locally" else "")
-            .filter { it.isNotBlank() }
-            .joinToString(" • ")
+        holder.avatar.setOnClickListener { onOpenProfile(item.telegramUserId) }
+        holder.meta.text = item.sizeFormatted
 
-        holder.typeBadge.text = when {
-            item.mimeType.startsWith("video/") -> "REEL / VIDEO"
-            item.mimeType.startsWith("image/") -> "PHOTO"
-            else -> "FILE"
-        }
-
-        holder.likeBtn.text = "Like ${formatCount(item.likes)}"
-        holder.shareWebBtn.text = "Share ${formatCount(item.shares)}"
+        holder.likeBtn.text = "♡ ${formatCount(item.likes)}"
+        holder.shareWebBtn.text = "↗ ${formatCount(item.shares)}"
 
         holder.preview.setImageDrawable(null)
         holder.preview.tag = item.url
@@ -113,7 +104,7 @@ class MediaAdapter(
                     }
                 }
             }
-        } else if (item.mimeType.startsWith("video/") && downloaded) {
+        } else if (item.mimeType.startsWith("video/") && MediaDownloader.isDownloaded(holder.itemView.context, item)) {
             val file = MediaDownloader.getCachedFile(holder.itemView.context, item)
             imageExecutor.execute {
                 val bmp = extractVideoFrame(file.absolutePath)
@@ -128,10 +119,8 @@ class MediaAdapter(
             }
         }
 
-        holder.downloadBtn.text = if (downloaded) "Saved" else "Download"
         holder.likeBtn.setOnClickListener { onLike(item, holder.bindingAdapterPosition) }
         holder.shareWebBtn.setOnClickListener { onShareWeb(item, holder.bindingAdapterPosition) }
-        holder.downloadBtn.setOnClickListener { onDownload(item) }
         holder.shareIgBtn.setOnClickListener { onManualUpload(item) }
         holder.instagramBtn.setOnClickListener { onAutoUpload(item) }
 
@@ -201,15 +190,14 @@ class MediaAdapter(
     }
 
     class MediaViewHolder(view: View) : RecyclerView.ViewHolder(view) {
+        val avatar: TextView = view.findViewById(R.id.itemAvatar)
         val preview: ImageView = view.findViewById(R.id.itemPreview)
-        val typeBadge: TextView = view.findViewById(R.id.itemTypeBadge)
         val uploader: TextView = view.findViewById(R.id.itemUploader)
         val meta: TextView = view.findViewById(R.id.itemMeta)
-        val likeBtn: Button = view.findViewById(R.id.likeBtn)
-        val shareWebBtn: Button = view.findViewById(R.id.shareWebBtn)
-        val downloadBtn: Button = view.findViewById(R.id.downloadBtn)
-        val shareIgBtn: Button = view.findViewById(R.id.shareIgBtn)
-        val instagramBtn: Button = view.findViewById(R.id.instagramBtn)
+        val likeBtn: TextView = view.findViewById(R.id.likeBtn)
+        val shareWebBtn: TextView = view.findViewById(R.id.shareWebBtn)
+        val shareIgBtn: TextView = view.findViewById(R.id.shareIgBtn)
+        val instagramBtn: TextView = view.findViewById(R.id.instagramBtn)
         val deleteBtn: ImageButton = view.findViewById(R.id.deleteBtn)
     }
 }

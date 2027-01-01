@@ -1,17 +1,24 @@
 R_DEF: Internal format may change without notice
 local
+drawable bg_avatar
 drawable bg_card
+drawable bg_delete_btn
+drawable bg_icon_btn
 drawable bg_input
-id accessibilityBtn
-id captionInput
+drawable bg_pill
+drawable bg_pill_active
+id chatTabBtn
 id deleteBtn
-id downloadBtn
+id filterAll
+id filterPhotos
+id filterRow
+id filterVideos
 id guideBtn
 id headerContainer
 id instagramBtn
+id itemAvatar
 id itemMeta
 id itemPreview
-id itemTypeBadge
 id itemUploader
 id likeBtn
 id loadBtn
@@ -22,9 +29,18 @@ id profileSettingsBtn
 id progressBar
 id publicFeedTabBtn
 id reelsTabBtn
+id refreshBtn
 id shareIgBtn
 id shareWebBtn
 id statusText
+id tabChatIcon
+id tabChatLabel
+id tabFeedIcon
+id tabFeedLabel
+id tabProfileIcon
+id tabProfileLabel
+id tabReelsIcon
+id tabReelsLabel
 id telegramIdInput
 id uploadBtn
 layout activity_main

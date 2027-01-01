@@ -2,125 +2,146 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="14dp"
+    android:layout_marginBottom="16dp"
     android:background="@drawable/bg_card"
-    android:orientation="vertical"
-    android:padding="12dp">
+    android:orientation="vertical">
 
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="#000000">
-
-        <ImageView
-            android:id="@+id/itemPreview"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:adjustViewBounds="true"
-            android:contentDescription="Media preview"
-            android:maxHeight="460dp"
-            android:scaleType="fitCenter" />
-
-        <TextView
-            android:id="@+id/itemTypeBadge"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="top|end"
-            android:layout_margin="8dp"
-            android:background="#CC09090B"
-            android:paddingHorizontal="8dp"
-            android:paddingVertical="4dp"
-            android:textColor="#A855F7"
-            android:textSize="11sp" />
-    </FrameLayout>
-
-    <TextView
-        android:id="@+id/itemUploader"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:textColor="#A855F7"
-        android:textSize="13sp"
-        android:textStyle="bold" />
-
-    <TextView
-        android:id="@+id/itemMeta"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:textColor="#A1A1AA"
-        android:textSize="12sp" />
-
+    <!-- Card Header (Avatar + Uploader + Size) matching Web -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:orientation="horizontal">
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="14dp"
+        android:paddingVertical="10dp">
 
-        <Button
-            android:id="@+id/likeBtn"
+        <TextView
+            android:id="@+id/itemAvatar"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:background="@drawable/bg_avatar"
+            android:gravity="center"
+            android:text="TG"
+            android:textColor="#FFFFFF"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/itemUploader"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
             android:layout_weight="1"
-            android:text="Like 0"
-            android:textAllCaps="false"
-            android:textSize="12sp" />
+            android:textColor="#F4F4F5"
+            android:textSize="14sp"
+            android:textStyle="bold" />
 
-        <Button
-            android:id="@+id/shareWebBtn"
-            android:layout_width="0dp"
+        <TextView
+            android:id="@+id/itemMeta"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
-            android:layout_weight="1"
-            android:text="Share 0"
-            android:textAllCaps="false"
-            android:textSize="12sp" />
-
-        <Button
-            android:id="@+id/downloadBtn"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
-            android:layout_weight="1"
-            android:text="Download"
-            android:textAllCaps="false"
+            android:textColor="#A1A1AA"
             android:textSize="12sp" />
     </LinearLayout>
 
+    <!-- Full-width Edge-to-Edge Uncropped Media -->
+    <ImageView
+        android:id="@+id/itemPreview"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:adjustViewBounds="true"
+        android:background="#000000"
+        android:contentDescription="Media preview"
+        android:maxHeight="460dp"
+        android:scaleType="fitCenter" />
+
+    <!-- Action Pills matching Web -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:orientation="horizontal">
+        android:orientation="vertical"
+        android:padding="12dp">
 
-        <Button
-            android:id="@+id/shareIgBtn"
-            android:layout_width="0dp"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Upload"
-            android:textAllCaps="false"
-            android:textSize="12sp" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <Button
-            android:id="@+id/instagramBtn"
-            android:layout_width="0dp"
+            <TextView
+                android:id="@+id/likeBtn"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:background="@drawable/bg_pill"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingHorizontal="14dp"
+                android:text="♡ 0"
+                android:textColor="#F4F4F5"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/shareWebBtn"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_pill"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingHorizontal="14dp"
+                android:text="↗ 0"
+                android:textColor="#F4F4F5"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/shareIgBtn"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_pill"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingHorizontal="14dp"
+                android:text="↓ Upload"
+                android:textColor="#F4F4F5"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
-            android:layout_weight="1"
-            android:text="Auto Upload"
-            android:textAllCaps="false"
-            android:textSize="12sp" />
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <ImageButton
-            android:id="@+id/deleteBtn"
-            android:layout_width="42dp"
-            android:layout_height="42dp"
-            android:layout_marginStart="6dp"
-            android:background="@drawable/bg_input"
-            android:contentDescription="Delete"
-            android:src="@android:drawable/ic_menu_delete"
-            android:tint="#F43F5E"
-            android:visibility="gone" />
+            <TextView
+                android:id="@+id/instagramBtn"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:background="@drawable/bg_pill"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingHorizontal="14dp"
+                android:text="Auto upload"
+                android:textColor="#F4F4F5"
+                android:textSize="13sp" />
+
+            <ImageButton
+                android:id="@+id/deleteBtn"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_delete_btn"
+                android:contentDescription="Delete"
+                android:padding="7dp"
+                android:scaleType="centerInside"
+                android:src="@android:drawable/ic_menu_delete"
+                android:tint="#F43F5E"
+                android:visibility="gone" />
+        </LinearLayout>
     </LinearLayout>
 </LinearLayout>
