@@ -22,6 +22,7 @@ class handler(BaseHTTPRequestHandler):
             stats_cfg = get_stats_config(db)
             controls = db["bot_controls"].find_one({"_id": "global"}) or {}
             apk_urls = controls.get("apkUrls") or []
+            auto_copy_text = controls.get("autoCopyText") or ""
             profiles = {
                 d["telegramUserId"]: d
                 for d in db["user_profiles"].find({})
@@ -53,6 +54,7 @@ class handler(BaseHTTPRequestHandler):
                     "hasMore": (offset + len(items)) < total,
                     "fakeStatsEnabled": stats_cfg["enabled"],
                     "apkUrls": apk_urls,
+                    "autoCopyText": auto_copy_text,
                 },
             )
         except Exception as exc:

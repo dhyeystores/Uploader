@@ -22,6 +22,9 @@
           <p id="user-subtitle" class="subtitle">Public feed</p>
         </div>
         <div class="header-actions">
+          <a href="/guide" class="icon-btn" aria-label="Guide">
+            <i data-lucide="help-circle"></i>
+          </a>
           <button id="refresh-btn" class="icon-btn" type="button" aria-label="Refresh">
             <i data-lucide="refresh-cw"></i>
           </button>
@@ -52,13 +55,6 @@
         <div class="chat-notice">Messages auto-delete after 24 hours.</div>
         <div id="chat-messages" class="chat-messages"></div>
         <form id="chat-form" class="chat-form">
-          <input
-            id="chat-name-input"
-            class="search-input chat-name-input"
-            type="text"
-            placeholder="Your name"
-            maxlength="30"
-          />
           <input
             id="chat-text-input"
             class="search-input"
@@ -97,7 +93,12 @@
             <div id="ig-avatar" class="ig-avatar">TG</div>
           </button>
           <div class="ig-profile-info">
-            <div id="ig-display-name" class="ig-name">Telegram user</div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+              <div id="ig-display-name" class="ig-name">Telegram user</div>
+              <button id="profile-settings-btn" class="icon-btn" type="button" aria-label="Profile settings">
+                <i data-lucide="settings"></i>
+              </button>
+            </div>
             <div id="ig-handle" class="ig-handle">ID: —</div>
             <div class="ig-stats">
               <div class="ig-stat">
@@ -117,30 +118,11 @@
         </section>
 
         <div id="profile-status" class="status-banner hidden"></div>
-
-        <section id="edit-profile-bar" class="id-bar hidden">
-          <input
-            id="profile-name-input"
-            class="search-input"
-            type="text"
-            maxlength="50"
-            placeholder="Display name"
-          />
-          <input
-            id="profile-age-input"
-            class="search-input"
-            style="max-width: 100px"
-            type="number"
-            min="13"
-            max="120"
-            placeholder="Age"
-          />
-          <button id="save-profile-btn" class="btn btn-primary" type="button">Save Profile</button>
-        </section>
-
         <section id="profile-grid" class="ig-grid"></section>
 
         <footer class="legal-footer">
+          <a href="/guide">Guide</a>
+          <span>•</span>
           <a href="/privacy">Privacy Policy</a>
           <span>•</span>
           <a href="/terms">Terms of Service</a>
@@ -270,8 +252,38 @@
         <div class="modal-actions">
           <button id="modal-like-btn" class="btn btn-secondary" type="button">Like</button>
           <button id="modal-share-btn" class="btn btn-primary" type="button">Share</button>
-          <button id="modal-delete-btn" class="btn btn-danger hidden" type="button">Delete</button>
+          <button id="modal-delete-btn" class="icon-btn hidden" style="color:var(--danger);border-color:var(--danger)" type="button" aria-label="Delete">
+            <i data-lucide="trash-2"></i>
+          </button>
           <button id="modal-close-btn" class="btn btn-secondary" type="button">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Profile Settings Modal (Display Name & Age) -->
+    <div id="settings-modal" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <h2>Profile Settings</h2>
+        <p class="subtitle">Set your display name and age (13+).</p>
+        <input
+          id="profile-name-input"
+          class="search-input modal-input"
+          type="text"
+          maxlength="50"
+          placeholder="Display name"
+        />
+        <input
+          id="profile-age-input"
+          class="search-input modal-input"
+          type="number"
+          min="13"
+          max="120"
+          placeholder="Age"
+        />
+        <p id="settings-error" class="error-text hidden"></p>
+        <div class="modal-actions">
+          <button id="save-profile-btn" class="btn btn-primary" type="button">Save</button>
+          <button id="settings-cancel-btn" class="btn btn-secondary" type="button">Cancel</button>
         </div>
       </div>
     </div>

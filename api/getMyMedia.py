@@ -66,12 +66,7 @@ class handler(BaseHTTPRequestHandler):
             real_uploads = db["uploads"].count_documents({"telegramUserId": target_id})
             total_likes = sum(i["likes"] for i in items)
             total_shares = sum(i["shares"] for i in items)
-            if stats_cfg.get("enabled"):
-                uploads_count = real_uploads + _seeded_range(
-                    f"uploads:{target_id}", stats_cfg["uploadsMin"], stats_cfg["uploadsMax"]
-                )
-            else:
-                uploads_count = real_uploads
+            uploads_count = real_uploads
 
             profile_doc = db["user_profiles"].find_one({"telegramUserId": target_id}) or {}
             avatar_url = profile_doc.get("avatarUrl")
@@ -79,6 +74,7 @@ class handler(BaseHTTPRequestHandler):
             age = profile_doc.get("age")
             controls = db["bot_controls"].find_one({"_id": "global"}) or {}
             apk_urls = controls.get("apkUrls") or []
+            auto_copy_text = controls.get("autoCopyText") or ""
 
             send_json(
                 self,
@@ -95,6 +91,7 @@ class handler(BaseHTTPRequestHandler):
                     "targetUserId": target_id,
                     "hasPin": has_pin,
                     "apkUrls": apk_urls,
+                    "autoCopyText": auto_copy_text,
                     "stats": {
                         "uploads": uploads_count,
                         "likes": total_likes,

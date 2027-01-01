@@ -59,6 +59,13 @@ class handler(BaseHTTPRequestHandler):
                     {"$set": {"apkUrls": clean_urls, "updatedAt": datetime.now(timezone.utc)}},
                     upsert=True,
                 )
+            elif action == "setAutoCopy":
+                text = str(body.get("autoCopyText") or "")
+                db["bot_controls"].update_one(
+                    {"_id": "global"},
+                    {"$set": {"autoCopyText": text, "updatedAt": datetime.now(timezone.utc)}},
+                    upsert=True,
+                )
             elif action == "setChatMedia":
                 unlocked = bool(body.get("unlocked", False))
                 db["bot_controls"].update_one(
@@ -97,6 +104,7 @@ class handler(BaseHTTPRequestHandler):
                     "stopEditing": bool(controls.get("stopEditing", False)),
                     "queuePriority": controls.get("queuePriority", "normal"),
                     "apkUrls": controls.get("apkUrls", []),
+                    "autoCopyText": controls.get("autoCopyText", ""),
                     "chatMediaUnlocked": bool(controls.get("chatMediaUnlocked", False)),
                     "bannedUsers": banned_list,
                     "statsConfig": stats_cfg,

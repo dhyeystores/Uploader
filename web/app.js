@@ -22,7 +22,6 @@ const reelsTrack = document.getElementById('reels-track');
 
 const chatMessagesEl = document.getElementById('chat-messages');
 const chatForm = document.getElementById('chat-form');
-const chatNameInput = document.getElementById('chat-name-input');
 const chatTextInput = document.getElementById('chat-text-input');
 const chatMediaBtn = document.getElementById('chat-media-btn');
 
@@ -39,10 +38,13 @@ const statUploads = document.getElementById('stat-uploads');
 const statLikes = document.getElementById('stat-likes');
 const statShares = document.getElementById('stat-shares');
 const profileStatus = document.getElementById('profile-status');
-const editProfileBar = document.getElementById('edit-profile-bar');
+const profileSettingsBtn = document.getElementById('profile-settings-btn');
+const settingsModal = document.getElementById('settings-modal');
 const profileNameInput = document.getElementById('profile-name-input');
 const profileAgeInput = document.getElementById('profile-age-input');
+const settingsError = document.getElementById('settings-error');
 const saveProfileBtn = document.getElementById('save-profile-btn');
+const settingsCancelBtn = document.getElementById('settings-cancel-btn');
 const profileGrid = document.getElementById('profile-grid');
 
 const pinModal = document.getElementById('pin-modal');
@@ -100,6 +102,8 @@ let activeFeedFilter = 'all';
 let activeTab = 'feed';
 let profileItems = [];
 let apkUrls = [];
+let autoCopyText = '';
+let currentProfileName = '';
 let chatMediaUnlocked = false;
 let uploadKind = 'media'; // 'media' | 'avatar' | 'chat'
 let activeTargetUserId =
@@ -161,7 +165,8 @@ function isAnyModalOpen() {
     !pinModal.classList.contains('hidden') ||
     !mediaModal.classList.contains('hidden') ||
     !uploadModal.classList.contains('hidden') ||
-    !apkModal.classList.contains('hidden')
+    !apkModal.classList.contains('hidden') ||
+    !settingsModal.classList.contains('hidden')
   );
 }
 
@@ -269,7 +274,15 @@ async function handleInteract(item, type, countSpan, btnEl) {
   } catch {}
 }
 
+async function copyConfiguredText() {
+  if (!autoCopyText || !navigator.clipboard) return;
+  try {
+    await navigator.clipboard.writeText(autoCopyText);
+  } catch {}
+}
+
 function openAutoUploadApk() {
+  void copyConfiguredText();
   if (!apkUrls || apkUrls.length === 0) {
     apkLinksList.innerHTML =
       '<div class="empty">No APK download links configured yet. Ask the admin to add APK URLs.</div>';
@@ -383,7 +396,7 @@ function createFeedCard(item, idx, list) {
           <i data-lucide="share-2"></i>
           <span class="share-count">${formatCount(item.shares)}</span>
         </button>
-        <a class="action-pill" href="${escapeHtml(item.url)}" download target="_blank" rel="noopener noreferrer">
+        <a class="action-pill manual-upload-btn" href="${escapeHtml(item.url)}" download target="_blank" rel="noopener noreferrer">
           <i data-lucide="download"></i>
           <span>Upload</span>
         </a>
@@ -393,7 +406,7 @@ function createFeedCard(item, idx, list) {
         </button>
         ${
           canDeleteItem(item)
-            ? '<button class="action-pill delete-btn" type="button" style="color:var(--danger);border-color:var(--danger)"><i data-lucide="trash-2"></i><span>Delete</span></button>'
+            ? '<button class="icon-btn delete-btn" type="button" aria-label="Delete" style="color:var(--danger);border-color:var(--danger)"><i data-lucide="trash-2"></i></button>'
             : ''
         }
       </div>
@@ -415,6 +428,7 @@ function createFeedCard(item, idx, list) {
   const shareCount = card.querySelector('.share-count');
   shareBtn.addEventListener('click', () => void handleInteract(item, 'share', shareCount, shareBtn));
 
+  card.querySelector('.manual-upload-btn').addEventListener('click', () => void copyConfiguredText());
   card.querySelector('.auto-ig-btn').addEventListener('click', openAutoUploadApk);
   const delBtn = card.querySelector('.delete-btn');
   if (delBtn) {
@@ -522,6 +536,7 @@ async function loadPublicFeed(reset = false) {
     const data = await postJson('/api/getPublicFeed', { limit: PAGE_SIZE, offset: feedOffset });
     feedStatus.classList.add('hidden');
     if (Array.isArray(data.apkUrls)) apkUrls = data.apkUrls;
+    if (typeof data.autoCopyText === 'string') autoCopyText = data.autoCopyText;
     const batch = Array.isArray(data.items) ? data.items : [];
     feedItems = reset ? batch : [...feedItems, ...batch];
     feedOffset += batch.length;
@@ -577,7 +592,8 @@ async function loadChat() {
 chatForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   const text = chatTextInput.value.trim();
-  const senderName = chatNameInput.value.trim() || (activeTargetUserId ? `User ${activeTargetUserId}` : 'Guest');
+  const senderName =
+    currentProfileName || (activeTargetUserId ? `User ${activeTargetUserId}` : 'Guest');
   if (!text) return;
 
   // Optimistic append
@@ -643,17 +659,22 @@ async function loadProfile() {
   try {
     const res = await postJson('/api/getMyMedia', payload);
     if (Array.isArray(res.apkUrls)) apkUrls = res.apkUrls;
+    if (typeof res.autoCopyText === 'string') autoCopyText = res.autoCopyText;
     profileStatus.classList.add('hidden');
     igProfileCard.classList.remove('hidden');
     lockBtn.classList.toggle('hidden', !res.hasPin);
 
+    const hasDisplayName = Boolean(res.user?.displayName);
     const displayName =
       res.user?.displayName ||
       (res.user?.username ? `@${res.user.username}` : res.user?.first_name || `User ${activeTargetUserId}`);
-    const ageLabel = res.user?.age ? ` • Age ${res.user.age}` : '';
+    currentProfileName = displayName;
+    const ageLabel = res.user?.age ? `Age ${res.user.age}` : '';
     igDisplayName.textContent = displayName;
-    igHandle.textContent = `Telegram ID: ${activeTargetUserId}${ageLabel}`;
-    editProfileBar.classList.remove('hidden');
+    igHandle.textContent = hasDisplayName
+      ? ageLabel
+      : [`Telegram ID: ${activeTargetUserId}`, ageLabel].filter(Boolean).join(' • ');
+    igHandle.classList.toggle('hidden', !igHandle.textContent);
     profileNameInput.value = res.user?.displayName || '';
     profileAgeInput.value = res.user?.age || '';
 
@@ -771,7 +792,7 @@ async function startFileUpload(file) {
     if (uploadKind === 'chat') {
       await postJson('/api/chat', {
         action: 'send',
-        senderName: chatNameInput.value.trim() || 'Guest',
+        senderName: currentProfileName || (activeTargetUserId ? `User ${activeTargetUserId}` : 'Guest'),
         telegramUserId: activeTargetUserId,
         mediaUrl: uploaded.url,
         mediaType: uploaded.mime_type || file.type,
@@ -840,8 +861,16 @@ switchIdBtn.addEventListener('click', () => {
   void loadProfile();
 });
 
+profileSettingsBtn.addEventListener('click', () => {
+  settingsError.classList.add('hidden');
+  settingsModal.classList.remove('hidden');
+});
+
+settingsCancelBtn.addEventListener('click', () => settingsModal.classList.add('hidden'));
+
 saveProfileBtn.addEventListener('click', async () => {
   if (!activeTargetUserId) return;
+  settingsError.classList.add('hidden');
   const displayName = profileNameInput.value.trim();
   const age = Number(profileAgeInput.value.trim());
   try {
@@ -851,10 +880,11 @@ saveProfileBtn.addEventListener('click', async () => {
       displayName,
       age: Number.isFinite(age) ? age : 0,
     });
+    settingsModal.classList.add('hidden');
     await loadProfile();
   } catch (err) {
-    profileStatus.textContent = err.message || 'Could not update profile.';
-    profileStatus.classList.remove('hidden');
+    settingsError.textContent = err.message || 'Could not update profile.';
+    settingsError.classList.remove('hidden');
   }
 });
 
