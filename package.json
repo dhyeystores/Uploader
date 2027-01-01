@@ -1,0 +1,17 @@
+{
+  "name": "telegram-media-cloud-bot",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "login": "tgcloud login",
+    "push": "tgcloud push",
+    "deploy": "tgcloud push",
+    "status": "tgcloud status",
+    "webhook": "tgcloud webhook",
+    "web": "node scripts/local-server.mjs"
+  },
+  "devDependencies": {
+    "@tgcloud/cli": "^0.3.2"
+  }
+}

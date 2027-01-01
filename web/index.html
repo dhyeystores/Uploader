@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>My Cloud Media</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="container">
+      <header class="header">
+        <div>
+          <h1>My Cloud Media</h1>
+          <p id="user-subtitle" class="subtitle">Loading your Telegram account…</p>
+        </div>
+        <div class="header-actions">
+          <button id="lock-btn" class="btn btn-secondary hidden" type="button">🔒 Lock</button>
+          <button id="refresh-btn" class="btn btn-secondary" type="button">Refresh</button>
+        </div>
+      </header>
+
+      <section class="id-bar">
+        <label for="tg-id-input" class="id-label">Telegram ID</label>
+        <input
+          id="tg-id-input"
+          class="search-input id-input"
+          type="text"
+          inputmode="numeric"
+          placeholder="Enter Telegram User ID…"
+        />
+        <button id="switch-id-btn" class="btn btn-primary" type="button">Load ID</button>
+        <button id="my-id-btn" class="btn btn-secondary hidden" type="button">My ID</button>
+      </section>
+
+      <section class="toolbar">
+        <input
+          id="search-input"
+          class="search-input"
+          type="search"
+          placeholder="Filter by filename, MIME type, or URL…"
+          autocomplete="off"
+        />
+        <span id="count-badge" class="badge">0 files</span>
+      </section>
+
+      <div id="status-banner" class="status-banner hidden"></div>
+      <section id="media-grid" class="media-grid"></section>
+    </main>
+
+    <div id="pin-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="pin-modal-title">
+      <div class="modal-card">
+        <h2 id="pin-modal-title">Set Security PIN</h2>
+        <p id="pin-modal-desc" class="subtitle">Protect access to this Telegram ID with a 4–8 digit PIN.</p>
+        <input
+          id="pin-input"
+          class="search-input modal-input"
+          type="password"
+          inputmode="numeric"
+          maxlength="8"
+          placeholder="Enter 4–8 digit PIN"
+        />
+        <p id="pin-error" class="error-text hidden"></p>
+        <div class="modal-actions">
+          <button id="pin-submit-btn" class="btn btn-primary" type="button">Unlock</button>
+          <button id="pin-cancel-btn" class="btn btn-secondary" type="button">Cancel</button>
+        </div>
+      </div>
+    </div>
+
+    <script src="./app.js"></script>
+  </body>
+</html>
