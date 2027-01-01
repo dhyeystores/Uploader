@@ -230,15 +230,19 @@ async function loadMedia() {
     writeLocalCache(activeTargetUserId, allItems);
     applyFilter();
   } catch (err) {
-    if (err.parameters?.code === 'PIN_REQUIRED' || err.parameters?.code === 'INVALID_PIN') {
-      activeTargetUserId = err.parameters.targetUserId || activeTargetUserId;
+    const isPinRequired =
+      err.parameters?.code === 'PIN_REQUIRED' || String(err.message || '').includes('PIN required');
+    const isInvalidPin =
+      err.parameters?.code === 'INVALID_PIN' || String(err.message || '').includes('Incorrect PIN');
+    if (isPinRequired || isInvalidPin) {
+      activeTargetUserId = err.parameters?.targetUserId || activeTargetUserId;
       localStorage.removeItem(`${STORAGE_CACHE_PREFIX}${activeTargetUserId}`);
       updatePinButtons(true);
       allItems = [];
       mediaGrid.innerHTML = '<div class="empty">🔒 Protected by PIN. Enter PIN to unlock.</div>';
       countBadge.textContent = 'Locked';
       hideStatus();
-      openPinModal(err.parameters.code === 'INVALID_PIN' ? 'Incorrect PIN. Please try again.' : '');
+      openPinModal(isInvalidPin ? 'Incorrect PIN. Please try again.' : '');
       return;
     }
     if (Array.isArray(cached) && !currentHasPin) {

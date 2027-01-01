@@ -81,9 +81,22 @@ export default async function handler(req, res) {
 
     if (payload?.error) {
       const err = payload.error;
-      res.status(err.type === 'ENDPOINT_ERROR' ? 400 : 500).json({
-        error: err.description || err.message || 'Endpoint error',
-        parameters: err.parameters || {},
+      const errMsg = typeof err === 'string' ? err : err.description || err.message || 'Endpoint error';
+      const parameters = typeof err === 'object' && err.parameters ? { ...err.parameters } : {};
+      if (errMsg.includes('PIN required')) {
+        parameters.code = 'PIN_REQUIRED';
+        parameters.targetUserId = targetId;
+      } else if (errMsg.includes('Incorrect PIN')) {
+        parameters.code = 'INVALID_PIN';
+        parameters.targetUserId = targetId;
+      }
+      const status =
+        parameters.code === 'PIN_REQUIRED' || parameters.code === 'INVALID_PIN' || err?.type === 'ENDPOINT_ERROR'
+          ? 400
+          : 500;
+      res.status(status).json({
+        error: errMsg,
+        parameters,
       });
       return;
     }
