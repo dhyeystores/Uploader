@@ -17,6 +17,28 @@ class handler(BaseHTTPRequestHandler):
             except (TypeError, ValueError):
                 user_id = 0
 
+            if kind == "profile":
+                display_name = str(body.get("displayName") or "").strip()[:50]
+                try:
+                    age = int(body.get("age") or 0)
+                except (TypeError, ValueError):
+                    age = 0
+                if age and (age < 13 or age > 120):
+                    send_json(self, 400, {"error": "Age must be between 13 and 120."})
+                    return
+                update_fields = {"telegramUserId": user_id, "updatedAt": datetime.now(timezone.utc)}
+                if display_name:
+                    update_fields["displayName"] = display_name
+                if age:
+                    update_fields["age"] = age
+                db["user_profiles"].update_one(
+                    {"telegramUserId": user_id},
+                    {"$set": update_fields},
+                    upsert=True,
+                )
+                send_json(self, 200, {"ok": True, "displayName": display_name, "age": age or None})
+                return
+
             if not url.startswith("https://") or user_id <= 0:
                 send_json(self, 400, {"error": "Valid url and telegramUserId are required."})
                 return

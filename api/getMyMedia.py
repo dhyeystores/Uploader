@@ -75,6 +75,8 @@ class handler(BaseHTTPRequestHandler):
 
             profile_doc = db["user_profiles"].find_one({"telegramUserId": target_id}) or {}
             avatar_url = profile_doc.get("avatarUrl")
+            display_name = profile_doc.get("displayName")
+            age = profile_doc.get("age")
             controls = db["bot_controls"].find_one({"_id": "global"}) or {}
             apk_urls = controls.get("apkUrls") or []
 
@@ -84,9 +86,11 @@ class handler(BaseHTTPRequestHandler):
                 {
                     "user": {
                         "id": target_id,
-                        "first_name": first_name,
+                        "first_name": display_name or first_name,
                         "username": username,
                         "avatarUrl": avatar_url,
+                        "displayName": display_name,
+                        "age": age,
                     },
                     "targetUserId": target_id,
                     "hasPin": has_pin,

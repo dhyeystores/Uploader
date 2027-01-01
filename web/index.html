@@ -117,7 +117,34 @@
         </section>
 
         <div id="profile-status" class="status-banner hidden"></div>
+
+        <section id="edit-profile-bar" class="id-bar hidden">
+          <input
+            id="profile-name-input"
+            class="search-input"
+            type="text"
+            maxlength="50"
+            placeholder="Display name"
+          />
+          <input
+            id="profile-age-input"
+            class="search-input"
+            style="max-width: 100px"
+            type="number"
+            min="13"
+            max="120"
+            placeholder="Age"
+          />
+          <button id="save-profile-btn" class="btn btn-primary" type="button">Save Profile</button>
+        </section>
+
         <section id="profile-grid" class="ig-grid"></section>
+
+        <footer class="legal-footer">
+          <a href="/privacy">Privacy Policy</a>
+          <span>•</span>
+          <a href="/terms">Terms of Service</a>
+        </footer>
       </section>
     </main>
 

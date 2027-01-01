@@ -22,10 +22,9 @@ class handler(BaseHTTPRequestHandler):
             stats_cfg = get_stats_config(db)
             controls = db["bot_controls"].find_one({"_id": "global"}) or {}
             apk_urls = controls.get("apkUrls") or []
-            avatars = {
-                d["telegramUserId"]: d.get("avatarUrl")
+            profiles = {
+                d["telegramUserId"]: d
                 for d in db["user_profiles"].find({})
-                if d.get("avatarUrl")
             }
             total = db["uploads"].count_documents({})
             rows = list(
@@ -38,7 +37,12 @@ class handler(BaseHTTPRequestHandler):
             items = []
             for r in rows:
                 item = serialize_upload(r, stats_cfg)
-                item["avatarUrl"] = avatars.get(item["telegramUserId"])
+                prof = profiles.get(item["telegramUserId"]) or {}
+                item["avatarUrl"] = prof.get("avatarUrl")
+                if prof.get("displayName"):
+                    item["firstName"] = prof["displayName"]
+                if prof.get("age"):
+                    item["age"] = prof["age"]
                 items.append(item)
             send_json(
                 self,

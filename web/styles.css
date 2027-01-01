@@ -582,6 +582,24 @@ h1 {
   margin-top: 12px;
 }
 
+.legal-footer {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 22px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.legal-footer a {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.legal-footer a:hover {
+  color: var(--accent);
+}
+
 .tab-item {
   background: none;
   border: none;

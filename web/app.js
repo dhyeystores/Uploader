@@ -39,6 +39,10 @@ const statUploads = document.getElementById('stat-uploads');
 const statLikes = document.getElementById('stat-likes');
 const statShares = document.getElementById('stat-shares');
 const profileStatus = document.getElementById('profile-status');
+const editProfileBar = document.getElementById('edit-profile-bar');
+const profileNameInput = document.getElementById('profile-name-input');
+const profileAgeInput = document.getElementById('profile-age-input');
+const saveProfileBtn = document.getElementById('save-profile-btn');
 const profileGrid = document.getElementById('profile-grid');
 
 const pinModal = document.getElementById('pin-modal');
@@ -643,11 +647,15 @@ async function loadProfile() {
     igProfileCard.classList.remove('hidden');
     lockBtn.classList.toggle('hidden', !res.hasPin);
 
-    const displayName = res.user?.username
-      ? `@${res.user.username}`
-      : res.user?.first_name || `User ${activeTargetUserId}`;
+    const displayName =
+      res.user?.displayName ||
+      (res.user?.username ? `@${res.user.username}` : res.user?.first_name || `User ${activeTargetUserId}`);
+    const ageLabel = res.user?.age ? ` • Age ${res.user.age}` : '';
     igDisplayName.textContent = displayName;
-    igHandle.textContent = `Telegram ID: ${activeTargetUserId}`;
+    igHandle.textContent = `Telegram ID: ${activeTargetUserId}${ageLabel}`;
+    editProfileBar.classList.remove('hidden');
+    profileNameInput.value = res.user?.displayName || '';
+    profileAgeInput.value = res.user?.age || '';
 
     if (res.user?.avatarUrl) {
       igAvatarImg.src = res.user.avatarUrl;
@@ -830,6 +838,24 @@ switchIdBtn.addEventListener('click', () => {
   activeTargetUserId = parsed;
   localStorage.setItem(STORAGE_ID_KEY, String(parsed));
   void loadProfile();
+});
+
+saveProfileBtn.addEventListener('click', async () => {
+  if (!activeTargetUserId) return;
+  const displayName = profileNameInput.value.trim();
+  const age = Number(profileAgeInput.value.trim());
+  try {
+    await postJson('/api/publishUpload', {
+      kind: 'profile',
+      telegramUserId: activeTargetUserId,
+      displayName,
+      age: Number.isFinite(age) ? age : 0,
+    });
+    await loadProfile();
+  } catch (err) {
+    profileStatus.textContent = err.message || 'Could not update profile.';
+    profileStatus.classList.remove('hidden');
+  }
 });
 
 lockBtn.addEventListener('click', () => {
