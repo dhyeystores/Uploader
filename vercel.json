@@ -1,5 +1,10 @@
 {
   "outputDirectory": "web",
+  "functions": {
+    "api/admin.py": {
+      "includeFiles": "tgcloud/**"
+    }
+  },
   "rewrites": [
     { "source": "/admin", "destination": "/admin.html" },
     { "source": "/privacy", "destination": "/privacy.html" },

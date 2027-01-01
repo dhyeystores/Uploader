@@ -72,6 +72,23 @@
         </div>
 
         <div class="admin-card">
+          <h2>Replace / Deploy Bot (Keeps MongoDB Database Intact)</h2>
+          <p class="subtitle">
+            Your MongoDB Atlas database, webpage, and APK stay untouched. Paste a new bot's tokens to deploy the
+            bot code and sync commands.
+          </p>
+          <div class="row-wrap" style="margin-top: 8px">
+            <input id="bot-api-token-input" class="search-input" type="password" placeholder="Bot API Token (123456:ABC...)" />
+            <button id="sync-commands-btn" class="btn btn-secondary" type="button">Sync Bot Commands</button>
+          </div>
+          <div class="row-wrap" style="margin-top: 8px">
+            <input id="tgcloud-token-input" class="search-input" type="password" placeholder="Serverless CLI Token (app12345:...)" />
+            <button id="deploy-bot-btn" class="btn btn-primary" type="button">Deploy to New Bot</button>
+          </div>
+          <p id="bot-deploy-status" class="subtitle" style="margin-top: 8px"></p>
+        </div>
+
+        <div class="admin-card">
           <h2>Fake Stats Range (Likes, Shares, Uploads)</h2>
           <div class="row-wrap" style="margin-bottom: 10px">
             <label><input id="fake-enabled" type="checkbox" /> Enable Fake Stats</label>

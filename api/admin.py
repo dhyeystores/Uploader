@@ -1,8 +1,37 @@
+import hashlib
 import hmac
+import json
 import os
+import urllib.request
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler
+from pathlib import Path
 from api._db import get_db, get_stats_config, read_json, send_json
+
+
+def _collect_tgcloud_sources() -> tuple[dict, dict]:
+    root = Path(os.getcwd()) / "tgcloud"
+    manifest = {}
+    changed_sources = {}
+    for file_path in root.rglob("*.js"):
+        rel = file_path.relative_to(root).as_posix()
+        mod = rel[:-3]
+        content = file_path.read_text(encoding="utf-8")
+        digest = hashlib.sha256(content.encode("utf-8")).hexdigest()
+        manifest[mod] = digest
+        changed_sources[mod] = content
+    return manifest, changed_sources
+
+
+def _post_json_external(url: str, payload: dict, headers: dict | None = None) -> dict:
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json", **(headers or {})},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        return json.loads(resp.read().decode("utf-8"))
 
 
 def _is_authorized(body: dict, headers) -> bool:
@@ -73,6 +102,38 @@ class handler(BaseHTTPRequestHandler):
                     {"$set": {"chatMediaUnlocked": unlocked, "updatedAt": datetime.now(timezone.utc)}},
                     upsert=True,
                 )
+            elif action == "syncCommands":
+                bot_token = str(body.get("botToken") or os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
+                if not bot_token:
+                    send_json(self, 400, {"error": "Provide a Bot API token."})
+                    return
+                commands = [
+                    {"command": "start", "description": "Show your Telegram ID and web links"},
+                    {"command": "help", "description": "Show all commands and usage"},
+                    {"command": "editall", "description": "Request admin approval to edit previous media"},
+                    {"command": "setpin", "description": "Set a 4-8 digit PIN for your profile"},
+                    {"command": "removepin", "description": "Remove your profile PIN"},
+                ]
+                res = _post_json_external(
+                    f"https://api.telegram.org/bot{bot_token}/setMyCommands",
+                    {"commands": commands},
+                )
+                send_json(self, 200, {"ok": True, "telegramResult": res})
+                return
+            elif action == "deployBot":
+                tgcloud_token = str(body.get("tgcloudToken") or "").strip()
+                if ":" not in tgcloud_token or not tgcloud_token.split(":")[0].startswith("app"):
+                    send_json(self, 400, {"error": "Invalid tgcloud token (expected app<id>:<secret>)."})
+                    return
+                app_id = tgcloud_token.split(":", 1)[0]
+                manifest, changed_sources = _collect_tgcloud_sources()
+                res = _post_json_external(
+                    f"https://cloud.telegram.org/{app_id}/manage/deploy",
+                    {"manifest": manifest, "changed_sources": changed_sources},
+                    {"Authorization": f"Bearer {tgcloud_token}"},
+                )
+                send_json(self, 200, {"ok": True, "deployResult": res})
+                return
             elif action == "setFakeStats":
                 db["bot_controls"].update_one(
                     {"_id": "stats_config"},

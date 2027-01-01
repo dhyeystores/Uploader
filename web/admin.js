@@ -25,6 +25,11 @@ const saveApkUrlsBtn = document.getElementById('save-apk-urls-btn');
 const toggleChatMediaBtn = document.getElementById('toggle-chat-media-btn');
 const autoCopyInput = document.getElementById('auto-copy-input');
 const saveAutoCopyBtn = document.getElementById('save-auto-copy-btn');
+const botApiTokenInput = document.getElementById('bot-api-token-input');
+const syncCommandsBtn = document.getElementById('sync-commands-btn');
+const tgcloudTokenInput = document.getElementById('tgcloud-token-input');
+const deployBotBtn = document.getElementById('deploy-bot-btn');
+const botDeployStatus = document.getElementById('bot-deploy-status');
 
 let adminSecret = sessionStorage.getItem('tg2ig_admin_secret') || '';
 let currentState = null;
@@ -142,6 +147,26 @@ toggleChatMediaBtn.addEventListener('click', async () => {
 
 saveAutoCopyBtn.addEventListener('click', async () => {
   renderState(await callAdmin('setAutoCopy', { autoCopyText: autoCopyInput.value }));
+});
+
+syncCommandsBtn.addEventListener('click', async () => {
+  botDeployStatus.textContent = 'Syncing bot commands...';
+  try {
+    await callAdmin('syncCommands', { botToken: botApiTokenInput.value.trim() });
+    botDeployStatus.textContent = 'Bot commands updated via Telegram Bot API.';
+  } catch (err) {
+    botDeployStatus.textContent = `Error: ${err.message}`;
+  }
+});
+
+deployBotBtn.addEventListener('click', async () => {
+  botDeployStatus.textContent = 'Deploying bot code to Telegram Serverless...';
+  try {
+    await callAdmin('deployBot', { tgcloudToken: tgcloudTokenInput.value.trim() });
+    botDeployStatus.textContent = 'Bot deployed! MongoDB database & web remain intact.';
+  } catch (err) {
+    botDeployStatus.textContent = `Error: ${err.message}`;
+  }
 });
 
 if (adminSecret) {
