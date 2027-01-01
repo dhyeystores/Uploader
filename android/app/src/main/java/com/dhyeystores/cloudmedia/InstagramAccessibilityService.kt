@@ -72,7 +72,7 @@ class InstagramAccessibilityService : AccessibilityService() {
         if (inGrace) {
             val dismissNode = findMatchingNode(
                 allNodes,
-                exactLabels = listOf("Not now", "No, thanks", "Skip"),
+                exactLabels = listOf("Not now", "No, thanks", "Skip", "अभी नहीं", "Ahora no", "Agora não"),
                 viewIds = emptyList()
             )
             if (dismissNode != null && tapNode(dismissNode)) {
@@ -109,7 +109,7 @@ class InstagramAccessibilityService : AccessibilityService() {
         // 1. Final Share screen: check Share BEFORE any picker!
         val shareNode = findMatchingNode(
             allNodes,
-            exactLabels = listOf("Share", "Post"),
+            exactLabels = listOf("Share", "Post", "शेयर करें", "Compartir", "Compartilhar", "Partager"),
             viewIds = listOf(
                 "com.instagram.android:id/share_footer_button",
                 "com.instagram.android:id/share_button",
@@ -158,7 +158,7 @@ class InstagramAccessibilityService : AccessibilityService() {
         // 3. Intermediate crop / filter / edit screens: tap Next / Continue / Done / OK.
         val nextNode = findMatchingNode(
             allNodes,
-            exactLabels = listOf("Next", "Continue", "Done", "OK"),
+            exactLabels = listOf("Next", "Continue", "Done", "OK", "आगे", "Siguiente", "Avançar", "Suivant"),
             viewIds = listOf(
                 "com.instagram.android:id/next_button_imageview",
                 "com.instagram.android:id/next_button_textview",

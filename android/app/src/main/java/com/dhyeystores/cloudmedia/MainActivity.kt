@@ -46,8 +46,9 @@ class MainActivity : AppCompatActivity() {
         val recycler: RecyclerView = findViewById(R.id.mediaRecycler)
         recycler.layoutManager = LinearLayoutManager(this)
         adapter = MediaAdapter(
-            onDownload = { item -> downloadItem(item, uploadAfter = false) },
-            onUploadToInstagram = { item -> downloadItem(item, uploadAfter = true) }
+            onDownload = { item -> downloadItem(item, shareMode = ShareMode.NONE) },
+            onShareToInstagram = { item -> downloadItem(item, shareMode = ShareMode.MANUAL_SHARE) },
+            onAutoUploadToInstagram = { item -> downloadItem(item, shareMode = ShareMode.AUTO_UPLOAD) }
         )
         recycler.adapter = adapter
 
@@ -125,21 +126,34 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun downloadItem(item: MediaItem, uploadAfter: Boolean) {
+    private enum class ShareMode {
+        NONE,
+        MANUAL_SHARE,
+        AUTO_UPLOAD,
+    }
+
+    private fun downloadItem(item: MediaItem, shareMode: ShareMode) {
         progressBar.visibility = View.VISIBLE
-        statusText.text = "Downloading ${item.filename}…"
+        statusText.text = "Preparing ${item.filename}…"
 
         executor.execute {
             try {
-                val shareUri = MediaDownloader.downloadMedia(this, item)
+                val cached = MediaDownloader.getCachedFile(this, item)
+                val shareUri = if (cached.exists() && cached.length() > 0) {
+                    MediaDownloader.getShareUri(this, cached)
+                } else {
+                    MediaDownloader.downloadMedia(this, item)
+                }
                 runOnUiThread {
                     progressBar.visibility = View.GONE
                     adapter.notifyDataSetChanged()
-                    if (uploadAfter) {
-                        launchInstagramUpload(shareUri, item.mimeType)
-                    } else {
-                        statusText.text = "Saved locally: ${item.filename}"
-                        Toast.makeText(this, "Downloaded locally!", Toast.LENGTH_SHORT).show()
+                    when (shareMode) {
+                        ShareMode.NONE -> {
+                            statusText.text = "Saved locally: ${item.filename}"
+                            Toast.makeText(this, "Downloaded locally!", Toast.LENGTH_SHORT).show()
+                        }
+                        ShareMode.MANUAL_SHARE -> launchInstagramUpload(shareUri, item.mimeType, autoUpload = false)
+                        ShareMode.AUTO_UPLOAD -> launchInstagramUpload(shareUri, item.mimeType, autoUpload = true)
                     }
                 }
             } catch (e: Exception) {
@@ -152,13 +166,20 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun launchInstagramUpload(uri: Uri, mimeType: String) {
-        val isAccessibilityOn = InstagramAccessibilityService.isEnabled(this)
-        if (isAccessibilityOn) {
-            UploadState.arm(captionInput.text.toString())
-            statusText.text = "Launching Instagram (Auto-Upload armed)…"
+    private fun launchInstagramUpload(uri: Uri, mimeType: String, autoUpload: Boolean) {
+        if (autoUpload) {
+            val isAccessibilityOn = InstagramAccessibilityService.isEnabled(this)
+            if (isAccessibilityOn) {
+                UploadState.arm(captionInput.text.toString())
+                statusText.text = "Launching Instagram (Auto-Upload armed)…"
+            } else {
+                UploadState.disarm()
+                statusText.text = "Launching Instagram (enable Accessibility for auto-upload)…"
+                Toast.makeText(this, "Enable Accessibility for Auto-Upload", Toast.LENGTH_SHORT).show()
+            }
         } else {
-            statusText.text = "Launching Instagram (enable Accessibility for auto-click)…"
+            UploadState.disarm()
+            statusText.text = "Opening media in Instagram…"
         }
 
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
