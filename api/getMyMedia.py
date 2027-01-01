@@ -73,13 +73,24 @@ class handler(BaseHTTPRequestHandler):
             else:
                 uploads_count = real_uploads
 
+            profile_doc = db["user_profiles"].find_one({"telegramUserId": target_id}) or {}
+            avatar_url = profile_doc.get("avatarUrl")
+            controls = db["bot_controls"].find_one({"_id": "global"}) or {}
+            apk_urls = controls.get("apkUrls") or []
+
             send_json(
                 self,
                 200,
                 {
-                    "user": {"id": target_id, "first_name": first_name, "username": username},
+                    "user": {
+                        "id": target_id,
+                        "first_name": first_name,
+                        "username": username,
+                        "avatarUrl": avatar_url,
+                    },
                     "targetUserId": target_id,
                     "hasPin": has_pin,
+                    "apkUrls": apk_urls,
                     "stats": {
                         "uploads": uploads_count,
                         "likes": total_likes,

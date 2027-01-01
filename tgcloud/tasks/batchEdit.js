@@ -1,5 +1,5 @@
 import { api, kv, tasks } from 'sdk';
-import { LOG_CHANNEL_ID } from '../lib/config.js';
+import { ADMIN_USER_ID, LOG_CHANNEL_ID } from '../lib/config.js';
 import { formatProgressBar, logToChannel } from '../lib/logger.js';
 import { escapeHtml, extractMediaFromMessage, getBotStatus, uploadKeyboard } from '../lib/media.js';
 
@@ -133,6 +133,14 @@ export default async function (input, ctx) {
       chat_id: input.requesterChatId,
       parse_mode: 'HTML',
       text: `🎉 <b>Batch Edit Complete!</b>\nScanned <b>${processed}</b> messages and added buttons to <b>${edited}</b> media/files.`,
+    }).catch(() => {});
+  }
+
+  if (input.requesterChatId !== ADMIN_USER_ID) {
+    await api.sendMessage({
+      chat_id: ADMIN_USER_ID,
+      parse_mode: 'HTML',
+      text: `🎉 <b>Batch Edit Complete</b> for ${escapeHtml(input.requesterName || 'User')} (<code>${chatId}</code>): <b>${edited}</b> media edited out of <b>${processed}</b>.`,
     }).catch(() => {});
   }
 

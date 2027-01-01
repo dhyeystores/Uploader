@@ -7,6 +7,37 @@ export default async function (message) {
   const userId = message.from?.id || message.chat.id;
   const stateKey = `editall:${userId}`;
 
+  if (message.text?.startsWith('/start req_ch_')) {
+    const chId = Number(message.text.slice('/start req_ch_'.length).trim());
+    if (Number.isSafeInteger(chId) && chId !== 0) {
+      const requesterName = message.from?.username
+        ? `@${message.from.username}`
+        : message.from?.first_name || String(userId);
+      await api.sendMessage({
+        chat_id: ADMIN_USER_ID,
+        parse_mode: 'HTML',
+        text: [
+          '📢 <b>Channel Approval Request</b>',
+          `• User: ${escapeHtml(requesterName)} (<code>${userId}</code>)`,
+          `• Channel ID: <code>${chId}</code>`,
+        ].join('\n'),
+        reply_markup: {
+          inline_keyboard: [
+            [
+              { text: '✅ Approve Channel', callback_data: `approve_ch:${chId}:${userId}` },
+              { text: '❌ Reject', callback_data: `reject_ch:${chId}:${userId}` },
+            ],
+          ],
+        },
+      });
+      await api.sendMessage({
+        chat_id: message.chat.id,
+        text: '⏳ Channel approval request sent to the admin.',
+      });
+      return;
+    }
+  }
+
   if (message.text?.startsWith('/editall')) {
     await kv.set(stateKey, { waiting: true }, { ttl: 600 });
     await api.sendMessage({

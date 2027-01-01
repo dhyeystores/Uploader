@@ -74,7 +74,7 @@ export default async function (input) {
       [
         '☁️ <b>Media Uploaded</b>',
         `• User: ${escapeHtml(username ? `@${username}` : firstName || String(userId))} (<code>${userId}</code>)`,
-        `• File: <code>${escapeHtml(finalName)}</code> (${escapeHtml(uploaded.size_formatted || '')})`,
+        `• Size: ${escapeHtml(uploaded.size_formatted || '')}`,
         `• Web: <a href="${escapeHtml(webLink)}">Open in Feed</a>`,
       ].join('\n'),
     );
@@ -82,7 +82,6 @@ export default async function (input) {
     const markup = uploadedKeyboard(userId, syncRes?.id);
     const statusHtml = [
       '✅ <b>Uploaded</b>',
-      `📄 <code>${escapeHtml(finalName)}</code> (${escapeHtml(uploaded.size_formatted || '')})`,
       `🌐 <a href="${escapeHtml(webLink)}">View on Web</a>`,
     ].join('\n');
 

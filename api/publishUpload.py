@@ -8,6 +8,7 @@ class handler(BaseHTTPRequestHandler):
         try:
             body = read_json(self)
             url = str(body.get("url") or "").strip()
+            kind = str(body.get("kind") or "media").strip()
             filename = str(body.get("filename") or "media").strip()
             mime_type = str(body.get("mimeType") or "application/octet-stream").strip()
             size_formatted = str(body.get("sizeFormatted") or "").strip()
@@ -23,6 +24,21 @@ class handler(BaseHTTPRequestHandler):
             db = get_db()
             if db["banned_users"].find_one({"telegramUserId": user_id}):
                 send_json(self, 403, {"error": "This user is banned from uploading."})
+                return
+
+            if kind == "avatar":
+                db["user_profiles"].update_one(
+                    {"telegramUserId": user_id},
+                    {
+                        "$set": {
+                            "telegramUserId": user_id,
+                            "avatarUrl": url,
+                            "updatedAt": datetime.now(timezone.utc),
+                        }
+                    },
+                    upsert=True,
+                )
+                send_json(self, 200, {"ok": True, "avatarUrl": url})
                 return
 
             doc = {

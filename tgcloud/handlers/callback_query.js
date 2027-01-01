@@ -119,8 +119,65 @@ async function handleStopEdit(query, editId) {
   await api.answerCallbackQuery({ callback_query_id: query.id, text: 'Stopping batch edit…' });
 }
 
+async function handleChannelApproval(query, action, payload) {
+  if (query.from.id !== ADMIN_USER_ID) {
+    await api.answerCallbackQuery({
+      callback_query_id: query.id,
+      text: 'Only the admin can approve channels.',
+      show_alert: true,
+    });
+    return;
+  }
+  const [chIdStr, reqUserIdStr] = payload.split(':');
+  const chId = Number(chIdStr);
+  const reqUserId = Number(reqUserIdStr);
+
+  if (action === 'approve') {
+    await kv.set(`approved_ch:${chId}`, true);
+    await api.answerCallbackQuery({ callback_query_id: query.id, text: 'Channel approved!' });
+    await api.editMessageText({
+      chat_id: query.message.chat.id,
+      message_id: query.message.message_id,
+      text: `✅ Channel <code>${chId}</code> approved. User can now add the bot.`,
+      parse_mode: 'HTML',
+    });
+    if (reqUserId) {
+      await api.sendMessage({
+        chat_id: reqUserId,
+        text: `✅ Your channel (${chId}) has been approved! You can now add the bot as admin.`,
+      }).catch(() => {});
+    }
+    await logToChannel(`✅ Channel <code>${chId}</code> approved by admin.`);
+  } else {
+    await kv.delete(`approved_ch:${chId}`);
+    await api.answerCallbackQuery({ callback_query_id: query.id, text: 'Rejected.' });
+    await api.editMessageText({
+      chat_id: query.message.chat.id,
+      message_id: query.message.message_id,
+      text: `❌ Channel <code>${chId}</code> rejected.`,
+      parse_mode: 'HTML',
+    });
+    if (reqUserId) {
+      await api.sendMessage({
+        chat_id: reqUserId,
+        text: `❌ Your channel (${chId}) request was rejected by the admin.`,
+      }).catch(() => {});
+    }
+  }
+}
+
 export default async function (query) {
   const data = query.data || '';
+
+  if (data.startsWith('approve_ch:')) {
+    await handleChannelApproval(query, 'approve', data.slice('approve_ch:'.length));
+    return;
+  }
+
+  if (data.startsWith('reject_ch:')) {
+    await handleChannelApproval(query, 'reject', data.slice('reject_ch:'.length));
+    return;
+  }
 
   if (data.startsWith('approve_edit:')) {
     await handleApproval(query, 'approve', data.slice('approve_edit:'.length));

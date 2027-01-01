@@ -49,6 +49,23 @@ class handler(BaseHTTPRequestHandler):
             elif action == "unban":
                 uid = int(body["telegramUserId"])
                 db["banned_users"].delete_one({"telegramUserId": uid})
+            elif action == "setApkUrls":
+                raw_urls = body.get("apkUrls") or []
+                if isinstance(raw_urls, str):
+                    raw_urls = [u.strip() for u in raw_urls.splitlines() if u.strip()]
+                clean_urls = [str(u).strip() for u in raw_urls if str(u).strip().startswith("http")]
+                db["bot_controls"].update_one(
+                    {"_id": "global"},
+                    {"$set": {"apkUrls": clean_urls, "updatedAt": datetime.now(timezone.utc)}},
+                    upsert=True,
+                )
+            elif action == "setChatMedia":
+                unlocked = bool(body.get("unlocked", False))
+                db["bot_controls"].update_one(
+                    {"_id": "global"},
+                    {"$set": {"chatMediaUnlocked": unlocked, "updatedAt": datetime.now(timezone.utc)}},
+                    upsert=True,
+                )
             elif action == "setFakeStats":
                 db["bot_controls"].update_one(
                     {"_id": "stats_config"},
@@ -79,6 +96,8 @@ class handler(BaseHTTPRequestHandler):
                     "ok": True,
                     "stopEditing": bool(controls.get("stopEditing", False)),
                     "queuePriority": controls.get("queuePriority", "normal"),
+                    "apkUrls": controls.get("apkUrls", []),
+                    "chatMediaUnlocked": bool(controls.get("chatMediaUnlocked", False)),
                     "bannedUsers": banned_list,
                     "statsConfig": stats_cfg,
                     "totalUploads": total_uploads,

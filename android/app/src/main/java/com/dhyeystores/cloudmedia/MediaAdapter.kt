@@ -66,8 +66,7 @@ class MediaAdapter(
 
         holder.uploader.text = uploaderLabel
         holder.uploader.setOnClickListener { onOpenProfile(item.telegramUserId) }
-        holder.filename.text = item.filename
-        holder.meta.text = listOf(item.sizeFormatted, item.mimeType, if (downloaded) "Saved locally" else "Cloud")
+        holder.meta.text = listOf(item.sizeFormatted, if (downloaded) "Saved locally" else "")
             .filter { it.isNotBlank() }
             .joinToString(" • ")
 
@@ -185,7 +184,6 @@ class MediaAdapter(
         val preview: ImageView = view.findViewById(R.id.itemPreview)
         val typeBadge: TextView = view.findViewById(R.id.itemTypeBadge)
         val uploader: TextView = view.findViewById(R.id.itemUploader)
-        val filename: TextView = view.findViewById(R.id.itemFilename)
         val meta: TextView = view.findViewById(R.id.itemMeta)
         val likeBtn: Button = view.findViewById(R.id.likeBtn)
         val shareWebBtn: Button = view.findViewById(R.id.shareWebBtn)

@@ -25,9 +25,6 @@
           <button id="refresh-btn" class="icon-btn" type="button" aria-label="Refresh">
             <i data-lucide="refresh-cw"></i>
           </button>
-          <a href="./admin.html" class="icon-btn" aria-label="Admin settings">
-            <i data-lucide="shield"></i>
-          </a>
         </div>
       </div>
     </header>
@@ -47,8 +44,33 @@
 
       <!-- Full-Screen Vertical Snap Reels View -->
       <section id="reels-view" class="reels-view hidden">
-        <div id="reels-status" class="status-banner hidden"></div>
         <div id="reels-track" class="reels-track"></div>
+      </section>
+
+      <!-- Universal 24-Hour Ephemeral Chat View -->
+      <section id="chat-view" class="hidden">
+        <div class="chat-notice">Messages auto-delete after 24 hours.</div>
+        <div id="chat-messages" class="chat-messages"></div>
+        <form id="chat-form" class="chat-form">
+          <input
+            id="chat-name-input"
+            class="search-input chat-name-input"
+            type="text"
+            placeholder="Your name"
+            maxlength="30"
+          />
+          <input
+            id="chat-text-input"
+            class="search-input"
+            type="text"
+            placeholder="Write a message…"
+            maxlength="500"
+          />
+          <button id="chat-media-btn" class="icon-btn hidden" type="button" aria-label="Attach media">
+            <i data-lucide="paperclip"></i>
+          </button>
+          <button class="btn btn-primary" type="submit">Send</button>
+        </form>
       </section>
 
       <!-- Instagram-Style Profile View -->
@@ -70,9 +92,10 @@
         </section>
 
         <section id="ig-profile-card" class="ig-profile hidden">
-          <div class="ig-avatar-ring">
+          <button id="change-avatar-btn" class="ig-avatar-ring avatar-btn" type="button" title="Update profile photo">
+            <img id="ig-avatar-img" class="ig-avatar-img hidden" alt="Profile photo" />
             <div id="ig-avatar" class="ig-avatar">TG</div>
-          </div>
+          </button>
           <div class="ig-profile-info">
             <div id="ig-display-name" class="ig-name">Telegram user</div>
             <div id="ig-handle" class="ig-handle">ID: —</div>
@@ -101,9 +124,7 @@
     <!-- Fixed Translucent Bottom Navigation (Tab Bar) -->
     <nav class="bottom-nav" aria-label="Primary">
       <button id="nav-feed" class="tab-item" type="button" aria-current="page">
-        <span class="tab-icon-wrap">
-          <i data-lucide="home"></i>
-        </span>
+        <span class="tab-icon-wrap"><i data-lucide="home"></i></span>
         <span class="tab-label">Feed</span>
       </button>
 
@@ -115,17 +136,18 @@
         <span class="tab-label">Reels</span>
       </button>
 
+      <button id="nav-chat" class="tab-item" type="button">
+        <span class="tab-icon-wrap"><i data-lucide="message-circle"></i></span>
+        <span class="tab-label">Chat</span>
+      </button>
+
       <button id="nav-upload" class="tab-item" type="button">
-        <span class="tab-icon-wrap">
-          <i data-lucide="plus-square"></i>
-        </span>
+        <span class="tab-icon-wrap"><i data-lucide="plus-square"></i></span>
         <span class="tab-label">Upload</span>
       </button>
 
       <button id="nav-profile" class="tab-item" type="button">
-        <span class="tab-icon-wrap">
-          <i data-lucide="user"></i>
-        </span>
+        <span class="tab-icon-wrap"><i data-lucide="user"></i></span>
         <span class="tab-label">Profile</span>
       </button>
     </nav>
@@ -151,26 +173,64 @@
       </div>
     </div>
 
-    <!-- Upload Media Modal -->
+    <!-- Clean Upload Files Modal (Matches Reference Design) -->
     <div id="upload-modal" class="modal hidden" role="dialog" aria-modal="true">
-      <div class="modal-card">
-        <h2>Upload to public feed</h2>
-        <p class="subtitle">Select a photo or video (max 20 MB) to publish.</p>
+      <div class="modal-card upload-card">
+        <div class="upload-modal-header">
+          <div class="upload-header-left">
+            <div class="upload-circle-icon">
+              <i data-lucide="upload-cloud"></i>
+            </div>
+            <div>
+              <h2 id="upload-modal-title">Upload files</h2>
+              <p id="upload-modal-subtitle" class="subtitle">Select and upload the files of your choice</p>
+            </div>
+          </div>
+          <button id="upload-cancel-btn" class="icon-btn" type="button" aria-label="Close">
+            <i data-lucide="x"></i>
+          </button>
+        </div>
+
         <input
           id="upload-uid-input"
           class="search-input modal-input"
           type="number"
           placeholder="Telegram user ID"
         />
-        <input id="upload-file-input" class="search-input modal-input" type="file" accept="image/*,video/*" />
-        <div id="upload-progress-wrap" class="progress-wrap hidden">
-          <progress id="upload-progress" class="upload-progress" value="0" max="100"></progress>
-          <div id="upload-progress-label" class="meta" style="margin-top: 6px">0%</div>
+
+        <div id="dropzone" class="dropzone" tabindex="0">
+          <i data-lucide="upload-cloud" class="dropzone-icon"></i>
+          <div class="dropzone-title">Choose a file or drag &amp; drop it here</div>
+          <div class="dropzone-sub">JPEG, PNG, and MP4 formats, up to 20MB</div>
+          <button id="browse-file-btn" class="btn btn-secondary" type="button">Browse File</button>
+          <input id="upload-file-input" type="file" accept="image/*,video/*" class="hidden" />
         </div>
+
+        <div id="upload-file-row" class="upload-file-row hidden">
+          <div class="upload-file-top">
+            <div class="upload-file-meta">
+              <span id="upload-file-badge" class="file-type-pill">FILE</span>
+              <div>
+                <div id="upload-file-name" class="upload-file-name">file</div>
+                <div id="upload-progress-label" class="meta">0 KB of 0 KB • Waiting</div>
+              </div>
+            </div>
+          </div>
+          <progress id="upload-progress" class="upload-progress" value="0" max="100"></progress>
+        </div>
+
         <p id="upload-error" class="error-text hidden"></p>
+      </div>
+    </div>
+
+    <!-- APK Redirect Modal (When multiple APK URLs configured) -->
+    <div id="apk-modal" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <h2>Auto upload with Android app</h2>
+        <p class="subtitle">Download the Android app to auto-upload directly to Instagram.</p>
+        <div id="apk-links-list" class="apk-links-list"></div>
         <div class="modal-actions">
-          <button id="upload-submit-btn" class="btn btn-primary" type="button">Upload</button>
-          <button id="upload-cancel-btn" class="btn btn-secondary" type="button">Cancel</button>
+          <button id="apk-close-btn" class="btn btn-secondary" type="button">Close</button>
         </div>
       </div>
     </div>
@@ -179,8 +239,7 @@
     <div id="media-modal" class="modal hidden" role="dialog" aria-modal="true">
       <div class="modal-card modal-wide">
         <div id="modal-media-box" class="modal-media-box"></div>
-        <div id="modal-media-title" class="filename" style="margin-top: 10px"></div>
-        <div id="modal-media-meta" class="meta"></div>
+        <div id="modal-media-meta" class="meta" style="margin-top: 10px"></div>
         <div class="modal-actions">
           <button id="modal-like-btn" class="btn btn-secondary" type="button">Like</button>
           <button id="modal-share-btn" class="btn btn-primary" type="button">Share</button>

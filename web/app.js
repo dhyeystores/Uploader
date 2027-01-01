@@ -4,10 +4,12 @@ const refreshBtn = document.getElementById('refresh-btn');
 
 const feedView = document.getElementById('feed-view');
 const reelsView = document.getElementById('reels-view');
+const chatView = document.getElementById('chat-view');
 const profileView = document.getElementById('profile-view');
 
 const navFeed = document.getElementById('nav-feed');
 const navReels = document.getElementById('nav-reels');
+const navChat = document.getElementById('nav-chat');
 const navUpload = document.getElementById('nav-upload');
 const navProfile = document.getElementById('nav-profile');
 const reelsBadge = document.getElementById('reels-badge');
@@ -16,14 +18,20 @@ const feedGrid = document.getElementById('feed-grid');
 const feedStatus = document.getElementById('feed-status');
 const feedSentinel = document.getElementById('feed-sentinel');
 const filterChips = document.querySelectorAll('.filter-chip');
-
-const reelsStatus = document.getElementById('reels-status');
 const reelsTrack = document.getElementById('reels-track');
+
+const chatMessagesEl = document.getElementById('chat-messages');
+const chatForm = document.getElementById('chat-form');
+const chatNameInput = document.getElementById('chat-name-input');
+const chatTextInput = document.getElementById('chat-text-input');
+const chatMediaBtn = document.getElementById('chat-media-btn');
 
 const tgIdInput = document.getElementById('tg-id-input');
 const switchIdBtn = document.getElementById('switch-id-btn');
 const lockBtn = document.getElementById('lock-btn');
 const igProfileCard = document.getElementById('ig-profile-card');
+const changeAvatarBtn = document.getElementById('change-avatar-btn');
+const igAvatarImg = document.getElementById('ig-avatar-img');
 const igAvatar = document.getElementById('ig-avatar');
 const igDisplayName = document.getElementById('ig-display-name');
 const igHandle = document.getElementById('ig-handle');
@@ -42,21 +50,29 @@ const pinCancelBtn = document.getElementById('pin-cancel-btn');
 
 const mediaModal = document.getElementById('media-modal');
 const modalMediaBox = document.getElementById('modal-media-box');
-const modalMediaTitle = document.getElementById('modal-media-title');
 const modalMediaMeta = document.getElementById('modal-media-meta');
 const modalLikeBtn = document.getElementById('modal-like-btn');
 const modalShareBtn = document.getElementById('modal-share-btn');
 const modalCloseBtn = document.getElementById('modal-close-btn');
 
 const uploadModal = document.getElementById('upload-modal');
+const uploadModalTitle = document.getElementById('upload-modal-title');
+const uploadModalSubtitle = document.getElementById('upload-modal-subtitle');
 const uploadUidInput = document.getElementById('upload-uid-input');
+const dropzone = document.getElementById('dropzone');
+const browseFileBtn = document.getElementById('browse-file-btn');
 const uploadFileInput = document.getElementById('upload-file-input');
-const uploadProgressWrap = document.getElementById('upload-progress-wrap');
+const uploadFileRow = document.getElementById('upload-file-row');
+const uploadFileBadge = document.getElementById('upload-file-badge');
+const uploadFileName = document.getElementById('upload-file-name');
 const uploadProgress = document.getElementById('upload-progress');
 const uploadProgressLabel = document.getElementById('upload-progress-label');
 const uploadError = document.getElementById('upload-error');
-const uploadSubmitBtn = document.getElementById('upload-submit-btn');
 const uploadCancelBtn = document.getElementById('upload-cancel-btn');
+
+const apkModal = document.getElementById('apk-modal');
+const apkLinksList = document.getElementById('apk-links-list');
+const apkCloseBtn = document.getElementById('apk-close-btn');
 
 const STORAGE_ID_KEY = 'cloud_media_target_id';
 const STORAGE_PIN_PREFIX = 'cloud_media_pin_session_';
@@ -77,6 +93,9 @@ let isLoadingFeed = false;
 let activeFeedFilter = 'all';
 let activeTab = 'feed';
 let profileItems = [];
+let apkUrls = [];
+let chatMediaUnlocked = false;
+let uploadKind = 'media'; // 'media' | 'avatar' | 'chat'
 let activeTargetUserId =
   (Number.isSafeInteger(paramUid) && paramUid > 0 ? paramUid : null) ||
   Number(localStorage.getItem(STORAGE_ID_KEY)) ||
@@ -87,9 +106,7 @@ const preloadedUrls = new Set();
 let lastScrollY = window.scrollY;
 
 function refreshIcons() {
-  if (window.lucide) {
-    window.lucide.createIcons();
-  }
+  if (window.lucide) window.lucide.createIcons();
 }
 
 function formatCount(n) {
@@ -97,6 +114,12 @@ function formatCount(n) {
   if (num >= 1_000_000) return `${(num / 1_000_000).toFixed(1)}M`;
   if (num >= 1_000) return `${(num / 1_000).toFixed(1)}K`;
   return String(num);
+}
+
+function formatBytes(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 function escapeHtml(value) {
@@ -131,7 +154,8 @@ function isAnyModalOpen() {
   return (
     !pinModal.classList.contains('hidden') ||
     !mediaModal.classList.contains('hidden') ||
-    !uploadModal.classList.contains('hidden')
+    !uploadModal.classList.contains('hidden') ||
+    !apkModal.classList.contains('hidden')
   );
 }
 
@@ -143,11 +167,8 @@ window.addEventListener(
       return;
     }
     const y = window.scrollY;
-    if (y > lastScrollY && y > 64) {
-      mainHeader.classList.add('header-hidden');
-    } else if (y < lastScrollY) {
-      mainHeader.classList.remove('header-hidden');
-    }
+    if (y > lastScrollY && y > 64) mainHeader.classList.add('header-hidden');
+    else if (y < lastScrollY) mainHeader.classList.remove('header-hidden');
     lastScrollY = Math.max(0, y);
   },
   { passive: true },
@@ -165,9 +186,7 @@ function getSavedPin(userId) {
       return parsed.pin;
     }
     localStorage.removeItem(`${STORAGE_PIN_PREFIX}${userId}`);
-  } catch {
-    // ignore
-  }
+  } catch {}
   return null;
 }
 
@@ -178,18 +197,14 @@ function savePinSession(userId, pin) {
       `${STORAGE_PIN_PREFIX}${userId}`,
       JSON.stringify({ pin, verifiedAt: Date.now() }),
     );
-  } catch {
-    // ignore
-  }
+  } catch {}
 }
 
 function clearPinSession(userId) {
   enteredPinsByUser.delete(userId);
   try {
     localStorage.removeItem(`${STORAGE_PIN_PREFIX}${userId}`);
-  } catch {
-    // ignore
-  }
+  } catch {}
 }
 
 async function postJson(path, payload) {
@@ -211,15 +226,25 @@ function renderMediaElement(item, autoplay = false) {
   const mime = (item.mimeType || '').toLowerCase();
   const safeUrl = escapeHtml(item.url);
   if (mime.startsWith('image/')) {
-    return `<img src="${safeUrl}" alt="${escapeHtml(item.filename)}" loading="lazy" />`;
+    return `<img src="${safeUrl}" alt="Shared media" loading="lazy" />`;
   }
   if (mime.startsWith('video/')) {
     return `<video src="${safeUrl}" controls playsinline ${autoplay ? 'loop muted' : ''} preload="metadata"></video>`;
   }
-  return '<div class="empty">File preview unavailable</div>';
+  return '<div class="empty">Media preview unavailable</div>';
 }
 
-async function handleInteract(item, type, countSpan) {
+async function handleInteract(item, type, countSpan, btnEl) {
+  // Optimistic responsive UI update
+  if (type === 'like') {
+    item.likes = Number(item.likes || 0) + 1;
+    if (countSpan) countSpan.textContent = formatCount(item.likes);
+    if (btnEl) btnEl.classList.add('liked');
+  } else {
+    item.shares = Number(item.shares || 0) + 1;
+    if (countSpan) countSpan.textContent = formatCount(item.shares);
+  }
+
   try {
     const res = await postJson('/api/interact', { mediaId: item.id, type });
     item.likes = res.likes;
@@ -230,22 +255,39 @@ async function handleInteract(item, type, countSpan) {
     if (type === 'share') {
       const link = shareUrlFor(item);
       if (navigator.share) {
-        await navigator.share({ title: item.filename, url: link }).catch(() => {});
+        await navigator.share({ title: 'TG2IG Media', url: link }).catch(() => {});
       } else if (navigator.clipboard) {
         await navigator.clipboard.writeText(link);
       }
     }
-  } catch {
-    // ignore transient errors
+  } catch {}
+}
+
+function openAutoUploadApk() {
+  if (!apkUrls || apkUrls.length === 0) {
+    apkLinksList.innerHTML =
+      '<div class="empty">No APK download links configured yet. Ask the admin to add APK URLs.</div>';
+    apkModal.classList.remove('hidden');
+    return;
   }
+  if (apkUrls.length === 1) {
+    window.open(apkUrls[0], '_blank', 'noopener,noreferrer');
+    return;
+  }
+  apkLinksList.innerHTML = apkUrls
+    .map(
+      (u, idx) =>
+        `<a class="btn btn-primary" href="${escapeHtml(u)}" target="_blank" rel="noopener noreferrer">Download APK Mirror ${idx + 1}</a>`,
+    )
+    .join('');
+  apkModal.classList.remove('hidden');
 }
 
 function openMediaModal(item, list = feedItems, idx = 0) {
   activeModalItem = item;
   preloadMediaBatch(list, idx + 1, 3);
   modalMediaBox.innerHTML = renderMediaElement(item);
-  modalMediaTitle.textContent = item.filename;
-  modalMediaMeta.textContent = `${item.sizeFormatted || ''} • ${item.mimeType || ''}`;
+  modalMediaMeta.textContent = item.sizeFormatted || '';
   modalLikeBtn.textContent = `Like (${formatCount(item.likes)})`;
   modalShareBtn.textContent = `Share (${formatCount(item.shares)})`;
   mediaModal.classList.remove('hidden');
@@ -257,16 +299,25 @@ function switchTab(tab) {
 
   feedView.classList.toggle('hidden', tab !== 'feed');
   reelsView.classList.toggle('hidden', tab !== 'reels');
+  chatView.classList.toggle('hidden', tab !== 'chat');
   profileView.classList.toggle('hidden', tab !== 'profile');
 
   navFeed.setAttribute('aria-current', tab === 'feed' ? 'page' : 'false');
   navReels.setAttribute('aria-current', tab === 'reels' ? 'page' : 'false');
+  navChat.setAttribute('aria-current', tab === 'chat' ? 'page' : 'false');
   navProfile.setAttribute('aria-current', tab === 'profile' ? 'page' : 'false');
 
   userSubtitle.textContent =
-    tab === 'feed' ? 'Public feed' : tab === 'reels' ? 'Reels' : 'User profile';
+    tab === 'feed'
+      ? 'Public feed'
+      : tab === 'reels'
+        ? 'Reels'
+        : tab === 'chat'
+          ? 'Universal 24h chat'
+          : 'User profile';
 
   if (tab === 'reels') renderReels();
+  if (tab === 'chat') void loadChat();
 }
 
 function createFeedCard(item, idx, list) {
@@ -274,23 +325,23 @@ function createFeedCard(item, idx, list) {
     ? `@${item.username}`
     : item.firstName || `User ${item.telegramUserId}`;
   const initials = uploader.replace('@', '').slice(0, 2).toUpperCase();
-  const meta = [item.sizeFormatted, item.mimeType].filter(Boolean).join(' • ');
+  const avatarHtml = item.avatarUrl
+    ? `<img class="uploader-avatar-img" src="${escapeHtml(item.avatarUrl)}" alt="" />`
+    : `<span class="uploader-dot">${escapeHtml(initials)}</span>`;
 
   const card = document.createElement('article');
   card.className = 'card';
   card.innerHTML = `
     <div class="card-header">
       <button class="uploader-link" type="button">
-        <span class="uploader-dot">${escapeHtml(initials)}</span>
+        ${avatarHtml}
         <span>${escapeHtml(uploader)}</span>
       </button>
       <span class="meta">${escapeHtml(item.sizeFormatted || '')}</span>
     </div>
     <div class="preview">${renderMediaElement(item)}</div>
     <div class="card-body">
-      <div class="filename">${escapeHtml(item.filename)}</div>
-      <div class="meta">${escapeHtml(meta)}</div>
-      <div class="actions">
+      <div class="actions" style="flex-wrap:wrap">
         <button class="action-pill like-btn" type="button">
           <i data-lucide="heart"></i>
           <span class="like-count">${formatCount(item.likes)}</span>
@@ -298,6 +349,14 @@ function createFeedCard(item, idx, list) {
         <button class="action-pill share-btn" type="button">
           <i data-lucide="share-2"></i>
           <span class="share-count">${formatCount(item.shares)}</span>
+        </button>
+        <a class="action-pill" href="${escapeHtml(item.url)}" download target="_blank" rel="noopener noreferrer">
+          <i data-lucide="download"></i>
+          <span>Upload</span>
+        </a>
+        <button class="action-pill auto-ig-btn" type="button">
+          <i data-lucide="smartphone"></i>
+          <span>Auto upload</span>
         </button>
       </div>
     </div>
@@ -312,14 +371,13 @@ function createFeedCard(item, idx, list) {
 
   const likeBtn = card.querySelector('.like-btn');
   const likeCount = card.querySelector('.like-count');
-  likeBtn.addEventListener('click', () => {
-    likeBtn.classList.add('liked');
-    void handleInteract(item, 'like', likeCount);
-  });
+  likeBtn.addEventListener('click', () => void handleInteract(item, 'like', likeCount, likeBtn));
 
   const shareBtn = card.querySelector('.share-btn');
   const shareCount = card.querySelector('.share-count');
-  shareBtn.addEventListener('click', () => void handleInteract(item, 'share', shareCount));
+  shareBtn.addEventListener('click', () => void handleInteract(item, 'share', shareCount, shareBtn));
+
+  card.querySelector('.auto-ig-btn').addEventListener('click', openAutoUploadApk);
 
   preloadMediaBatch(list, idx + 1, 2);
   return card;
@@ -337,18 +395,14 @@ function renderFeed(reset = false) {
   reelsBadge.textContent = String(videoCount);
   reelsBadge.classList.toggle('hidden', videoCount === 0);
 
-  if (reset) {
-    feedGrid.innerHTML = '';
-  }
+  if (reset) feedGrid.innerHTML = '';
   if (filtered.length === 0) {
     feedGrid.innerHTML = '<div class="empty">No media in the public feed yet.</div>';
     return;
   }
 
   feedGrid.innerHTML = '';
-  filtered.forEach((item, idx) => {
-    feedGrid.appendChild(createFeedCard(item, idx, filtered));
-  });
+  filtered.forEach((item, idx) => feedGrid.appendChild(createFeedCard(item, idx, filtered)));
   refreshIcons();
 }
 
@@ -371,7 +425,6 @@ function renderReels() {
       ${renderMediaElement(item, true)}
       <div class="reel-overlay-left">
         <button class="uploader-link" type="button" style="color:#fff">${escapeHtml(uploader)}</button>
-        <div class="filename" style="margin-top:4px">${escapeHtml(item.filename)}</div>
       </div>
       <div class="reel-overlay-right">
         <div>
@@ -382,6 +435,10 @@ function renderReels() {
           <button class="reel-action share-btn" type="button"><i data-lucide="send"></i></button>
           <div class="reel-count share-count">${formatCount(item.shares)}</div>
         </div>
+        <div>
+          <button class="reel-action auto-ig-btn" type="button"><i data-lucide="smartphone"></i></button>
+          <div class="reel-count">Auto</div>
+        </div>
       </div>
     `;
     slide.querySelector('.uploader-link').addEventListener('click', () => {
@@ -389,12 +446,14 @@ function renderReels() {
       switchTab('profile');
       void loadProfile();
     });
-    slide.querySelector('.like-btn').addEventListener('click', () => {
-      void handleInteract(item, 'like', slide.querySelector('.like-count'));
-    });
-    slide.querySelector('.share-btn').addEventListener('click', () => {
-      void handleInteract(item, 'share', slide.querySelector('.share-count'));
-    });
+    const likeBtn = slide.querySelector('.like-btn');
+    likeBtn.addEventListener('click', () =>
+      void handleInteract(item, 'like', slide.querySelector('.like-count'), likeBtn),
+    );
+    slide.querySelector('.share-btn').addEventListener('click', () =>
+      void handleInteract(item, 'share', slide.querySelector('.share-count')),
+    );
+    slide.querySelector('.auto-ig-btn').addEventListener('click', openAutoUploadApk);
     reelsTrack.appendChild(slide);
     if (idx === 0) preloadMediaBatch(list, 1, 3);
   });
@@ -415,6 +474,7 @@ async function loadPublicFeed(reset = false) {
   try {
     const data = await postJson('/api/getPublicFeed', { limit: PAGE_SIZE, offset: feedOffset });
     feedStatus.classList.add('hidden');
+    if (Array.isArray(data.apkUrls)) apkUrls = data.apkUrls;
     const batch = Array.isArray(data.items) ? data.items : [];
     feedItems = reset ? batch : [...feedItems, ...batch];
     feedOffset += batch.length;
@@ -443,20 +503,68 @@ const infiniteObserver = new IntersectionObserver(
 );
 infiniteObserver.observe(feedSentinel);
 
+async function loadChat() {
+  try {
+    const res = await fetch('/api/chat');
+    const data = await res.json();
+    chatMediaUnlocked = Boolean(data.chatMediaUnlocked);
+    chatMediaBtn.classList.toggle('hidden', !chatMediaUnlocked);
+    const items = Array.isArray(data.items) ? data.items : [];
+    chatMessagesEl.innerHTML = items.length
+      ? items
+          .map(
+            (m) => `
+          <div class="chat-bubble">
+            <div class="chat-sender">${escapeHtml(m.senderName)}</div>
+            ${m.text ? `<div>${escapeHtml(m.text)}</div>` : ''}
+            ${m.mediaUrl ? `<div style="margin-top:6px"><img src="${escapeHtml(m.mediaUrl)}" style="max-width:100%;border-radius:8px" /></div>` : ''}
+          </div>
+        `,
+          )
+          .join('')
+      : '<div class="empty">No messages in the last 24 hours.</div>';
+    chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
+  } catch {}
+}
+
+chatForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const text = chatTextInput.value.trim();
+  const senderName = chatNameInput.value.trim() || (activeTargetUserId ? `User ${activeTargetUserId}` : 'Guest');
+  if (!text) return;
+
+  // Optimistic append
+  chatTextInput.value = '';
+  const bubble = document.createElement('div');
+  bubble.className = 'chat-bubble';
+  bubble.innerHTML = `<div class="chat-sender">${escapeHtml(senderName)}</div><div>${escapeHtml(text)}</div>`;
+  chatMessagesEl.appendChild(bubble);
+  chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
+
+  await postJson('/api/chat', {
+    action: 'send',
+    senderName,
+    telegramUserId: activeTargetUserId,
+    text,
+  }).catch(() => {});
+});
+
+chatMediaBtn.addEventListener('click', () => openUploadModal('chat'));
+
 function renderProfileGrid() {
   if (profileItems.length === 0) {
     profileGrid.innerHTML = '<div class="empty">No uploads found for this profile.</div>';
     return;
   }
   profileGrid.innerHTML = profileItems
-    .map((item, idx) => {
-      return `
-        <div class="ig-tile" data-idx="${idx}">
-          ${renderMediaElement(item)}
-          <span class="ig-tile-badge">${formatCount(item.likes)} likes</span>
-        </div>
-      `;
-    })
+    .map(
+      (item, idx) => `
+      <div class="ig-tile" data-idx="${idx}">
+        ${renderMediaElement(item)}
+        <span class="ig-tile-badge">${formatCount(item.likes)} likes</span>
+      </div>
+    `,
+    )
     .join('');
 
   for (const tile of profileGrid.querySelectorAll('.ig-tile')) {
@@ -487,6 +595,7 @@ async function loadProfile() {
 
   try {
     const res = await postJson('/api/getMyMedia', payload);
+    if (Array.isArray(res.apkUrls)) apkUrls = res.apkUrls;
     profileStatus.classList.add('hidden');
     igProfileCard.classList.remove('hidden');
     lockBtn.classList.toggle('hidden', !res.hasPin);
@@ -496,7 +605,16 @@ async function loadProfile() {
       : res.user?.first_name || `User ${activeTargetUserId}`;
     igDisplayName.textContent = displayName;
     igHandle.textContent = `Telegram ID: ${activeTargetUserId}`;
-    igAvatar.textContent = displayName.replace('@', '').slice(0, 2).toUpperCase();
+
+    if (res.user?.avatarUrl) {
+      igAvatarImg.src = res.user.avatarUrl;
+      igAvatarImg.classList.remove('hidden');
+      igAvatar.classList.add('hidden');
+    } else {
+      igAvatarImg.classList.add('hidden');
+      igAvatar.classList.remove('hidden');
+      igAvatar.textContent = displayName.replace('@', '').slice(0, 2).toUpperCase();
+    }
 
     statUploads.textContent = formatCount(res.stats?.uploads ?? res.items.length);
     statLikes.textContent = formatCount(res.stats?.likes ?? 0);
@@ -504,9 +622,7 @@ async function loadProfile() {
 
     profileItems = Array.isArray(res.items) ? res.items : [];
     const activePin = enteredPinsByUser.get(activeTargetUserId);
-    if (res.hasPin && activePin) {
-      savePinSession(activeTargetUserId, activePin);
-    }
+    if (res.hasPin && activePin) savePinSession(activeTargetUserId, activePin);
     renderProfileGrid();
     refreshIcons();
   } catch (err) {
@@ -532,25 +648,128 @@ async function loadProfile() {
   }
 }
 
+function openUploadModal(kind = 'media') {
+  uploadKind = kind;
+  mainHeader.classList.remove('header-hidden');
+  uploadModalTitle.textContent =
+    kind === 'avatar' ? 'Upload profile photo' : kind === 'chat' ? 'Send chat media' : 'Upload files';
+  uploadModalSubtitle.textContent =
+    kind === 'avatar'
+      ? 'Select a photo for your Instagram-style profile'
+      : 'Select and upload the files of your choice';
+  uploadUidInput.value = activeTargetUserId ? String(activeTargetUserId) : '';
+  uploadUidInput.classList.toggle('hidden', kind === 'chat');
+  uploadFileInput.value = '';
+  uploadError.classList.add('hidden');
+  uploadFileRow.classList.add('hidden');
+  uploadProgress.value = 0;
+  uploadModal.classList.remove('hidden');
+}
+
+async function startFileUpload(file) {
+  uploadError.classList.add('hidden');
+  const uid = Number(uploadUidInput.value.trim() || activeTargetUserId || 0);
+  if (uploadKind !== 'chat' && (!Number.isSafeInteger(uid) || uid <= 0)) {
+    uploadError.textContent = 'Enter a valid Telegram user ID first.';
+    uploadError.classList.remove('hidden');
+    return;
+  }
+  if (file.size > MAX_UPLOAD_BYTES) {
+    uploadError.textContent = 'File exceeds 20 MB limit.';
+    uploadError.classList.remove('hidden');
+    return;
+  }
+
+  const totalLabel = formatBytes(file.size);
+  uploadFileBadge.textContent = file.type.startsWith('video/') ? 'VID' : 'IMG';
+  uploadFileName.textContent = file.name;
+  uploadFileRow.classList.remove('hidden');
+  uploadProgress.value = 0;
+  uploadProgressLabel.textContent = `0 KB of ${totalLabel} • Uploading...`;
+
+  try {
+    const uploaded = await new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', MEDIA_HOSTING_UPLOAD_URL);
+      xhr.setRequestHeader('X-API-Key', MEDIA_HOSTING_API_KEY);
+      xhr.upload.onprogress = (ev) => {
+        if (ev.lengthComputable) {
+          const pct = Math.round((ev.loaded / ev.total) * 100);
+          uploadProgress.value = pct;
+          uploadProgressLabel.textContent = `${formatBytes(ev.loaded)} of ${totalLabel} • Uploading...`;
+        }
+      };
+      xhr.onload = () => {
+        try {
+          const json = JSON.parse(xhr.responseText || '{}');
+          if (xhr.status >= 200 && xhr.status < 300 && json.success && json.url) resolve(json);
+          else reject(new Error(json.error || `Upload failed (${xhr.status})`));
+        } catch {
+          reject(new Error('Invalid server response'));
+        }
+      };
+      xhr.onerror = () => reject(new Error('Network error during upload'));
+      const form = new FormData();
+      form.append('file', file, file.name);
+      xhr.send(form);
+    });
+
+    uploadProgress.value = 100;
+    uploadProgressLabel.textContent = `${totalLabel} of ${totalLabel} • Completed`;
+
+    if (uploadKind === 'chat') {
+      await postJson('/api/chat', {
+        action: 'send',
+        senderName: chatNameInput.value.trim() || 'Guest',
+        telegramUserId: activeTargetUserId,
+        mediaUrl: uploaded.url,
+        mediaType: uploaded.mime_type || file.type,
+      });
+      uploadModal.classList.add('hidden');
+      await loadChat();
+      return;
+    }
+
+    await postJson('/api/publishUpload', {
+      kind: uploadKind,
+      telegramUserId: uid,
+      url: uploaded.url,
+      filename: uploaded.filename || file.name,
+      sizeFormatted: uploaded.size_formatted || totalLabel,
+      mimeType: uploaded.mime_type || file.type || 'application/octet-stream',
+    });
+
+    activeTargetUserId = uid;
+    localStorage.setItem(STORAGE_ID_KEY, String(uid));
+    setTimeout(() => {
+      uploadModal.classList.add('hidden');
+      if (uploadKind === 'avatar') {
+        switchTab('profile');
+        void loadProfile();
+      } else {
+        switchTab('feed');
+        void loadPublicFeed(true);
+      }
+    }, 450);
+  } catch (err) {
+    uploadError.textContent = err.message || 'Upload failed.';
+    uploadError.classList.remove('hidden');
+  }
+}
+
 navFeed.addEventListener('click', () => switchTab('feed'));
 navReels.addEventListener('click', () => switchTab('reels'));
+navChat.addEventListener('click', () => switchTab('chat'));
 navProfile.addEventListener('click', () => {
   switchTab('profile');
   void loadProfile();
 });
-navUpload.addEventListener('click', () => {
-  mainHeader.classList.remove('header-hidden');
-  uploadUidInput.value = activeTargetUserId ? String(activeTargetUserId) : '';
-  uploadFileInput.value = '';
-  uploadError.classList.add('hidden');
-  uploadProgressWrap.classList.add('hidden');
-  uploadProgress.value = 0;
-  uploadProgressLabel.textContent = '0%';
-  uploadModal.classList.remove('hidden');
-});
+navUpload.addEventListener('click', () => openUploadModal('media'));
+changeAvatarBtn.addEventListener('click', () => openUploadModal('avatar'));
 
 refreshBtn.addEventListener('click', () => {
   if (activeTab === 'profile') void loadProfile();
+  else if (activeTab === 'chat') void loadChat();
   else void loadPublicFeed(true);
 });
 
@@ -589,98 +808,38 @@ pinSubmitBtn.addEventListener('click', () => {
 
 pinCancelBtn.addEventListener('click', () => pinModal.classList.add('hidden'));
 modalCloseBtn.addEventListener('click', () => mediaModal.classList.add('hidden'));
+apkCloseBtn.addEventListener('click', () => apkModal.classList.add('hidden'));
 modalLikeBtn.addEventListener('click', () => {
-  if (activeModalItem) {
-    void handleInteract(activeModalItem, 'like').then(() => {
-      modalLikeBtn.textContent = `Like (${formatCount(activeModalItem.likes)})`;
-    });
-  }
+  if (activeModalItem) void handleInteract(activeModalItem, 'like').then(() => {
+    modalLikeBtn.textContent = `Like (${formatCount(activeModalItem.likes)})`;
+  });
 });
 modalShareBtn.addEventListener('click', () => {
-  if (activeModalItem) {
-    void handleInteract(activeModalItem, 'share').then(() => {
-      modalShareBtn.textContent = `Share (${formatCount(activeModalItem.shares)})`;
-    });
-  }
+  if (activeModalItem) void handleInteract(activeModalItem, 'share').then(() => {
+    modalShareBtn.textContent = `Share (${formatCount(activeModalItem.shares)})`;
+  });
 });
 
 uploadCancelBtn.addEventListener('click', () => uploadModal.classList.add('hidden'));
-uploadSubmitBtn.addEventListener('click', async () => {
-  uploadError.classList.add('hidden');
-  const uid = Number(uploadUidInput.value.trim());
+browseFileBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  uploadFileInput.click();
+});
+dropzone.addEventListener('click', () => uploadFileInput.click());
+dropzone.addEventListener('dragover', (e) => {
+  e.preventDefault();
+  dropzone.classList.add('dragover');
+});
+dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+dropzone.addEventListener('drop', (e) => {
+  e.preventDefault();
+  dropzone.classList.remove('dragover');
+  const file = e.dataTransfer?.files?.[0];
+  if (file) void startFileUpload(file);
+});
+uploadFileInput.addEventListener('change', () => {
   const file = uploadFileInput.files?.[0];
-  if (!Number.isSafeInteger(uid) || uid <= 0) {
-    uploadError.textContent = 'Enter a valid Telegram user ID.';
-    uploadError.classList.remove('hidden');
-    return;
-  }
-  if (!file) {
-    uploadError.textContent = 'Please select an image or video file.';
-    uploadError.classList.remove('hidden');
-    return;
-  }
-  if (file.size > MAX_UPLOAD_BYTES) {
-    uploadError.textContent = 'File exceeds 20 MB limit.';
-    uploadError.classList.remove('hidden');
-    return;
-  }
-
-  uploadSubmitBtn.disabled = true;
-  uploadProgressWrap.classList.remove('hidden');
-  uploadProgress.value = 0;
-  uploadProgressLabel.textContent = '0% • Uploading';
-
-  try {
-    const uploaded = await new Promise((resolve, reject) => {
-      const xhr = new XMLHttpRequest();
-      xhr.open('POST', MEDIA_HOSTING_UPLOAD_URL);
-      xhr.setRequestHeader('X-API-Key', MEDIA_HOSTING_API_KEY);
-      xhr.upload.onprogress = (ev) => {
-        if (ev.lengthComputable) {
-          const pct = Math.round((ev.loaded / ev.total) * 100);
-          uploadProgress.value = pct;
-          uploadProgressLabel.textContent = `${pct}% • Uploading`;
-        }
-      };
-      xhr.onload = () => {
-        try {
-          const json = JSON.parse(xhr.responseText || '{}');
-          if (xhr.status >= 200 && xhr.status < 300 && json.success && json.url) {
-            resolve(json);
-          } else {
-            reject(new Error(json.error || `Upload failed (${xhr.status})`));
-          }
-        } catch {
-          reject(new Error('Invalid server response'));
-        }
-      };
-      xhr.onerror = () => reject(new Error('Network error during upload'));
-      const form = new FormData();
-      form.append('file', file, file.name);
-      xhr.send(form);
-    });
-
-    uploadProgress.value = 100;
-    uploadProgressLabel.textContent = '100% • Publishing';
-    await postJson('/api/publishUpload', {
-      telegramUserId: uid,
-      url: uploaded.url,
-      filename: uploaded.filename || file.name,
-      sizeFormatted: uploaded.size_formatted || '',
-      mimeType: uploaded.mime_type || file.type || 'application/octet-stream',
-    });
-
-    activeTargetUserId = uid;
-    localStorage.setItem(STORAGE_ID_KEY, String(uid));
-    uploadModal.classList.add('hidden');
-    switchTab('feed');
-    await loadPublicFeed(true);
-  } catch (err) {
-    uploadError.textContent = err.message || 'Upload failed.';
-    uploadError.classList.remove('hidden');
-  } finally {
-    uploadSubmitBtn.disabled = false;
-  }
+  if (file) void startFileUpload(file);
 });
 
 if (window.Telegram?.WebApp) {

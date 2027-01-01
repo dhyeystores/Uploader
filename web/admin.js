@@ -20,6 +20,9 @@ const sharesMax = document.getElementById('shares-max');
 const uploadsMin = document.getElementById('uploads-min');
 const uploadsMax = document.getElementById('uploads-max');
 const saveStatsBtn = document.getElementById('save-stats-btn');
+const apkUrlsInput = document.getElementById('apk-urls-input');
+const saveApkUrlsBtn = document.getElementById('save-apk-urls-btn');
+const toggleChatMediaBtn = document.getElementById('toggle-chat-media-btn');
 
 let adminSecret = sessionStorage.getItem('tg2ig_admin_secret') || '';
 let currentState = null;
@@ -48,6 +51,8 @@ function renderState(state) {
   toggleStopBtn.className = state.stopEditing ? 'btn btn-primary' : 'btn btn-danger';
   prioritySelect.value = state.queuePriority || 'normal';
   bannedList.textContent = `Banned users: ${state.bannedUsers?.length ? state.bannedUsers.join(', ') : 'none'}`;
+  apkUrlsInput.value = (state.apkUrls || []).join('\n');
+  toggleChatMediaBtn.textContent = state.chatMediaUnlocked ? 'Lock Chat Media' : 'Unlock Chat Media';
 
   const cfg = state.statsConfig || {};
   fakeEnabled.checked = Boolean(cfg.enabled);
@@ -122,6 +127,14 @@ saveStatsBtn.addEventListener('click', async () => {
     uploadsMax: Number(uploadsMax.value),
   });
   renderState(state);
+});
+
+saveApkUrlsBtn.addEventListener('click', async () => {
+  renderState(await callAdmin('setApkUrls', { apkUrls: apkUrlsInput.value }));
+});
+
+toggleChatMediaBtn.addEventListener('click', async () => {
+  renderState(await callAdmin('setChatMedia', { unlocked: !currentState?.chatMediaUnlocked }));
 });
 
 if (adminSecret) {
